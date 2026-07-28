@@ -9,10 +9,13 @@ import { downloadInboxMessageMedia } from './media.js';
 import { instagramSessionManager } from './session-manager.js';
 
 const FOLDER_ENDPOINTS = {
-  primary: { path: '/api/v1/direct_v2/inbox/', params: { folder: 'primary' } },
-  general: { path: '/api/v1/direct_v2/inbox/', params: { folder: 'general' } },
-  requests: { path: '/api/v1/direct_v2/pending_inbox/', params: {} },
-  system: { path: '/api/v1/direct_v2/inbox/', params: { folder: 'system' } },
+  primary: [{ path: '/api/v1/direct_v2/inbox/', params: { folder: 0 } }],
+  general: [{ path: '/api/v1/direct_v2/inbox/', params: { folder: 1 } }],
+  requests: [{ path: '/api/v1/direct_v2/inbox/', params: { folder: 2 } }],
+  system: [
+    { path: '/api/v1/direct_v2/inbox/', params: { folder: 3 } },
+    { path: '/api/v1/direct_v2/inbox/', params: { folder: 4 } },
+  ],
 };
 
 export class InboxSyncError extends Error {
@@ -168,34 +171,46 @@ export async function syncInstagramInbox(input = {}, hooks = {}, dependencies = 
       messages_seen: 0, media: null };
     let accountId = dependencies.accountId || null;
     for (const folder of options.folders) {
-      const endpoint = FOLDER_ENDPOINTS[folder];
-      let cursor = null;
       let pages = 0;
-      let nextCursor = null;
       const threads = new Map();
       const initialState = accountId ? database.getSyncState(accountId, folder) : null;
-      if (options.resumeFromCursor) cursor = initialState?.cursor || null;
-      for (let page = 0; page < options.maxInboxPages && threads.size < options.maxThreads; page += 1) {
-        const body = validateBody(await request(endpoint.path, {
-          ...endpoint.params,
-          limit: options.pageSize,
-          thread_message_limit: 1,
-          ...(cursor ? { cursor } : {}),
-        }), `${folder} inbox`);
-        pages += 1;
-        const container = inboxContainer(body);
-        const viewer = body.viewer || container.viewer || null;
-        accountId ||= String(viewer?.pk ?? viewer?.id ?? dependencies.accountId ?? 'instagram-viewer');
-        database.upsertAccount({ account_id: accountId, username: viewer?.username,
-          full_name: viewer?.full_name, profile_image_url: viewer?.profile_pic_url });
-        for (const thread of container.threads || []) {
-          if (threads.size >= options.maxThreads) break;
-          if (thread?.thread_id) threads.set(String(thread.thread_id), { thread, viewer });
+      const cursors = [];
+      const sources = FOLDER_ENDPOINTS[folder];
+      let resumeCursors = [];
+      if (options.resumeFromCursor && initialState?.cursor) {
+        if (sources.length === 1) resumeCursors = [initialState.cursor];
+        else {
+          try { resumeCursors = JSON.parse(initialState.cursor); } catch { resumeCursors = []; }
         }
-        hooks.onProgress?.({ stage: 'inbox_folder', folder, page: pages, threads: threads.size });
-        nextCursor = container.oldest_cursor || null;
-        if (!container.has_older || !nextCursor || nextCursor === cursor) break;
-        cursor = nextCursor;
+      }
+      for (let sourceIndex = 0; sourceIndex < sources.length && threads.size < options.maxThreads; sourceIndex += 1) {
+        const endpoint = sources[sourceIndex];
+        let cursor = resumeCursors[sourceIndex] || null;
+        let nextCursor = null;
+        for (let page = 0; page < options.maxInboxPages && threads.size < options.maxThreads; page += 1) {
+          const body = validateBody(await request(endpoint.path, {
+            ...endpoint.params,
+            limit: options.pageSize,
+            thread_message_limit: 1,
+            ...(cursor ? { cursor } : {}),
+          }), `${folder} inbox`);
+          pages += 1;
+          const container = inboxContainer(body);
+          const viewer = body.viewer || container.viewer || null;
+          accountId ||= String(viewer?.pk ?? viewer?.id ?? dependencies.accountId ?? 'instagram-viewer');
+          database.upsertAccount({ account_id: accountId, username: viewer?.username,
+            full_name: viewer?.full_name, profile_image_url: viewer?.profile_pic_url });
+          for (const thread of container.threads || []) {
+            if (threads.size >= options.maxThreads) break;
+            if (thread?.thread_id) threads.set(String(thread.thread_id), { thread, viewer });
+          }
+          hooks.onProgress?.({ stage: 'inbox_folder', folder, source: sourceIndex + 1,
+            source_count: sources.length, page: pages, threads: threads.size });
+          nextCursor = container.oldest_cursor || null;
+          if (!container.has_older || !nextCursor || nextCursor === cursor) break;
+          cursor = nextCursor;
+        }
+        cursors.push(nextCursor);
       }
 
       const state = database.getSyncState(accountId, folder);
@@ -214,10 +229,11 @@ export async function syncInstagramInbox(input = {}, hooks = {}, dependencies = 
           }
         }
       }
-      database.setSyncState({ accountId, folder, cursor: nextCursor, seeded: true,
+      const persistedCursor = cursors.length === 1 ? cursors[0] : JSON.stringify(cursors);
+      database.setSyncState({ accountId, folder, cursor: persistedCursor, seeded: true,
         lastSuccessAt: nowIso(), lastError: null, consecutiveFailures: 0 });
       summary.folders[folder] = { pages, threads: threads.size, messages: folderMessages,
-        seeded_before_sync: emitEvents, next_cursor: nextCursor };
+        seeded_before_sync: emitEvents, next_cursor: persistedCursor };
       summary.threads_synced += threads.size;
       summary.messages_seen += folderMessages;
     }

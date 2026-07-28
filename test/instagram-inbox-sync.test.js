@@ -33,9 +33,9 @@ function requestHarness() {
         if (folder === 'primary') thread.last_seen_at = { 'user-1': { timestamp: primaryReceipt } };
         return { status: 'ok', thread };
       }
-      const folder = requestPath.includes('pending_inbox') ? 'requests' : params.folder;
+      const folder = ({ 0: 'primary', 1: 'general', 2: 'requests', 3: 'system', 4: 'system' })[params.folder];
       return { status: 'ok', viewer: fixture.viewer,
-        [folder === 'requests' ? 'pending_inbox' : 'inbox']: {
+        inbox: {
           threads: [structuredClone(fixture.folders[folder])], has_older: false,
           oldest_cursor: `${folder}-cursor`,
         } };
@@ -80,6 +80,13 @@ test('syncs every visible folder, silently seeds once, persists cursors, then em
   });
   assert.equal(second.pending_events, 2);
   assert.deepEqual(database.listEvents({}).map((event) => event.event_type).sort(), ['message_new', 'seen_state_changed']);
+
+  harness.calls.length = 0;
+  await syncInstagramInbox({ inboxDir: rootDir, downloadMedia: false, resumeFromCursor: true }, {}, {
+    database, request: harness.request,
+  });
+  assert.equal(harness.calls.find((call) => call.params.folder === 1).params.cursor, 'general-cursor');
+  assert.equal(harness.calls.find((call) => call.params.folder === 3).params.cursor, 'system-cursor');
 });
 
 test('stores inbox media by content hash with owner-only permissions', async (t) => {

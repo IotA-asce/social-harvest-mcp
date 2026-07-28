@@ -134,7 +134,7 @@ inbox-data/
 
 `inbox-data/` is excluded from Git. Directories are forced to owner-only mode (`0700`) and the database/media files to owner read/write mode (`0600`) on platforms that support POSIX permissions. The database and media are otherwise **plaintext**; filesystem permissions and device security are the only protection in this release.
 
-Folder names are normalized to `primary`, `general`, `requests`, and `system`; Instagram’s `main` label maps to `primary`. Threads from an unrecognized internal response are stored as `other`, but public MCP folder filters accept only the four supported values.
+Folder names are normalized to `primary`, `general`, `requests`, and `system`; Instagram’s `main` label maps to `primary`. The `system` folder combines Instagram’s current spam/hidden numeric buckets. Threads from an unrecognized internal response are stored as `other`, but public MCP folder filters accept only the four supported values.
 
 ## MCP server
 
