@@ -12,7 +12,11 @@ import {
   listExportFiles,
   readExportFile,
 } from './core/export-reader.js';
-import { captureInstagramMessages, DirectError } from './instagram/direct.js';
+import {
+  captureInstagramMessages,
+  DirectError,
+  sendInstagramMessage,
+} from './instagram/direct.js';
 import { scrapeInstagram } from './instagram/scrape.js';
 
 const MAX_RETAINED_JOBS = 100;
@@ -58,6 +62,7 @@ function trimJobs(jobs) {
 export function createSocialHarvestServer({
   scrape = scrapeInstagram,
   captureMessages = captureInstagramMessages,
+  sendMessage = sendInstagramMessage,
 } = {}) {
   const server = new McpServer({ name: 'social-harvest-mcp', version: '0.1.0' });
   const jobs = new Map();
@@ -94,6 +99,8 @@ export function createSocialHarvestServer({
             local_media_downloads: true,
             direct_message_history: true,
             direct_message_attachment_downloads: true,
+            direct_message_send: true,
+            direct_message_send_types: ['text', 'local_image', 'local_video', 'local_audio', 'gif_or_sticker_search'],
           },
           limitations: [
             'Only content accessible to the configured browser session is collected.',
@@ -171,6 +178,43 @@ export function createSocialHarvestServer({
       });
 
       return toolResult({ job_id: jobId, status: job.status });
+    },
+  );
+
+  server.registerTool(
+    'instagram_send_message',
+    {
+      title: 'Send Instagram message now',
+      description: 'Immediately send content to an exact Instagram username through the authenticated web composer. Text, one local attachment batch, and one GIF/sticker selection are separate sent message parts. All provided parts are validated before sending starts.',
+      inputSchema: {
+        username: z.string().trim().regex(/^[a-zA-Z0-9._]{1,30}$/),
+        text: z.string().max(1000).optional(),
+        attachments: z.array(z.string().min(1)).max(10).default([]).describe(
+          'Local JPEG, PNG, MP4, MOV, WebM, or audio file paths. Local GIF files are not accepted by the current Instagram composer; use gifQuery.',
+        ),
+        gifQuery: z.string().max(100).optional().describe(
+          'Search Instagram’s GIF/sticker picker; choosing the indexed result sends it immediately.',
+        ),
+        gifIndex: z.number().int().min(0).max(50).default(0),
+        maxAttachmentBytes: z.number().int().min(1).max(2_147_483_647).default(100 * 1024 * 1024),
+        profileDir: z.string().default('./.playwright-profile/instagram'),
+        headless: z.boolean().default(true),
+        maxThreadPages: z.number().int().min(1).max(100).default(25),
+        pageSize: z.number().int().min(1).max(100).default(50),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
+    },
+    async (args) => {
+      try {
+        return toolResult(await sendMessage(args));
+      } catch (error) {
+        return directError(error, 'direct_send_failed');
+      }
     },
   );
 

@@ -21,6 +21,7 @@ test('MCP server exposes direct-message capture with explicit annotations', asyn
     assert.deepEqual(listing.tools.map((tool) => tool.name), [
       'social_capabilities',
       'instagram_start_export',
+      'instagram_send_message',
       'instagram_get_messages',
       'social_export_status',
       'social_read_export',
@@ -37,6 +38,29 @@ test('MCP server exposes direct-message capture with explicit annotations', asyn
     const directTool = listing.tools.find((tool) => tool.name === 'instagram_get_messages');
     assert.equal(directTool.annotations.readOnlyHint, false);
     assert.equal(directTool.annotations.destructiveHint, false);
+    const sendTool = listing.tools.find((tool) => tool.name === 'instagram_send_message');
+    assert.equal(sendTool.annotations.readOnlyHint, false);
+    assert.equal(sendTool.annotations.idempotentHint, false);
+  } finally {
+    await client.close();
+    await server.close();
+  }
+});
+
+test('MCP send tool delegates an explicit immediate send and returns structured parts', async () => {
+  const sendMessage = async (args) => ({
+    recipient: args.username,
+    parts: [{ type: 'text', status: 'submitted' }],
+  });
+  const { client, server } = await connectedServer({ sendMessage });
+  try {
+    const result = await client.callTool({
+      name: 'instagram_send_message',
+      arguments: { username: 'fixture.friend', text: 'fixture text' },
+    });
+    assert.equal(result.isError, undefined);
+    assert.equal(result.structuredContent.recipient, 'fixture.friend');
+    assert.equal(result.structuredContent.parts[0].status, 'submitted');
   } finally {
     await client.close();
     await server.close();
