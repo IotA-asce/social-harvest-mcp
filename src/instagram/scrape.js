@@ -1,8 +1,10 @@
 import path from 'node:path';
 import { ExportStore } from '../core/export-store.js';
+import { MediaDownloader } from '../core/media-downloader.js';
 import { asError, clampInt, nowIso, sleep } from '../core/utils.js';
 import { discoverContentUrls } from './discover.js';
 import { extractContent, extractProfile, extractStories } from './extract.js';
+import { downloadProfileMedia, downloadRecordMedia } from './media.js';
 import { openInstagramContext } from './session.js';
 
 export function normalizeOptions(input = {}) {
@@ -16,6 +18,11 @@ export function normalizeOptions(input = {}) {
     includeComments: input.includeComments !== false,
     includeStories: input.includeStories === true,
     maxStories: clampInt(input.maxStories, 1, 100, 20),
+    downloadMedia: input.downloadMedia !== false,
+    downloadThumbnails: input.downloadThumbnails !== false,
+    mediaConcurrency: clampInt(input.mediaConcurrency, 1, 16, 4),
+    mediaRetries: clampInt(input.mediaRetries, 0, 5, 2),
+    maxMediaBytes: clampInt(input.maxMediaBytes, 1024 * 1024, 2_147_483_647, 500 * 1024 * 1024),
     minDelayMs: clampInt(input.minDelayMs, 250, 60_000, 1200),
     maxScrolls: clampInt(input.maxScrolls, 1, 500, 50),
   };
@@ -31,6 +38,14 @@ export async function scrapeInstagram(input, hooks = {}) {
     target: options.username,
     options,
   });
+  const downloader = options.downloadMedia
+    ? new MediaDownloader({
+        rootDir: store.exportDir,
+        concurrency: options.mediaConcurrency,
+        retries: options.mediaRetries,
+        maxBytes: options.maxMediaBytes,
+      })
+    : null;
 
   let context;
   try {
@@ -50,6 +65,11 @@ export async function scrapeInstagram(input, hooks = {}) {
     });
 
     const profile = await extractProfile(page, options.username, { user: discovery.profileUser });
+    if (downloader) {
+      hooks.onProgress?.({ stage: 'download_media', kind: 'profile' });
+      await downloadProfileMedia(profile, { downloader });
+      store.setMediaSummary(downloader.stats);
+    }
     store.writeProfile(profile);
     hooks.onProgress?.({ stage: 'profile', username: options.username });
 
@@ -81,6 +101,20 @@ export async function scrapeInstagram(input, hooks = {}) {
           includeComments: options.includeComments,
           maxComments: options.maxComments,
         });
+        if (downloader) {
+          hooks.onProgress?.({
+            stage: 'download_media',
+            kind: record.record_type,
+            current: index + 1,
+            total: discovery.items.length,
+            url: item.url,
+          });
+          await downloadRecordMedia(record, {
+            downloader,
+            downloadThumbnails: options.downloadThumbnails,
+          });
+          store.setMediaSummary(downloader.stats);
+        }
         store.appendRecord(record.record_type === 'reel' ? 'reels' : 'posts', record);
         for (const comment of comments) store.appendRecord('comments', comment);
         completed.push(item.url);
@@ -109,7 +143,16 @@ export async function scrapeInstagram(input, hooks = {}) {
           maxStories: options.maxStories,
           delayMs: options.minDelayMs,
         });
-        for (const story of stories) store.appendRecord('stories', story);
+        for (const story of stories) {
+          if (downloader) {
+            await downloadRecordMedia(story, {
+              downloader,
+              downloadThumbnails: options.downloadThumbnails,
+            });
+            store.setMediaSummary(downloader.stats);
+          }
+          store.appendRecord('stories', story);
+        }
       } catch (error) {
         store.appendError({
           occurred_at: nowIso(),
@@ -120,6 +163,7 @@ export async function scrapeInstagram(input, hooks = {}) {
       }
     }
 
+    if (downloader) store.setMediaSummary(downloader.stats);
     const manifest = store.complete({
       completeness: {
         posts: discovery.capped
@@ -141,6 +185,7 @@ export async function scrapeInstagram(input, hooks = {}) {
     return { manifest, files: store.listFiles() };
   } catch (error) {
     const normalized = asError(error);
+    if (downloader) store.setMediaSummary(downloader.stats);
     store.appendError({ occurred_at: nowIso(), stage: 'export', error: normalized });
     store.fail(normalized);
     throw Object.assign(new Error(normalized.message), {

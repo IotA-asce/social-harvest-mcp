@@ -12,6 +12,11 @@ import {
   listExportFiles,
   readExportFile,
 } from './core/export-reader.js';
+import {
+  captureInstagramMessages,
+  DirectError,
+  sendInstagramMessage,
+} from './instagram/direct.js';
 import { scrapeInstagram } from './instagram/scrape.js';
 
 const MAX_RETAINED_JOBS = 100;
@@ -35,6 +40,15 @@ function readerError(error) {
   return toolError('export_read_failed', error.message || String(error));
 }
 
+function directError(error, fallbackCode = 'direct_operation_failed') {
+  if (error instanceof DirectError) {
+    return toolError(error.code, error.message, error.details);
+  }
+  return toolError(fallbackCode, error.message || String(error), {
+    ...(error.exportDir ? { export_directory: error.exportDir } : {}),
+  });
+}
+
 function trimJobs(jobs) {
   if (jobs.size < MAX_RETAINED_JOBS) return;
   const removable = [...jobs.values()]
@@ -45,7 +59,11 @@ function trimJobs(jobs) {
   }
 }
 
-export function createSocialHarvestServer({ scrape = scrapeInstagram } = {}) {
+export function createSocialHarvestServer({
+  scrape = scrapeInstagram,
+  captureMessages = captureInstagramMessages,
+  sendMessage = sendInstagramMessage,
+} = {}) {
   const server = new McpServer({ name: 'social-harvest-mcp', version: '0.1.0' });
   const jobs = new Map();
 
@@ -61,7 +79,16 @@ export function createSocialHarvestServer({ scrape = scrapeInstagram } = {}) {
         instagram: {
           status: 'supported',
           access_modes: ['manual_authenticated_browser'],
-          record_types: ['profile', 'post', 'reel', 'carousel_media', 'comment', 'active_story'],
+          record_types: [
+            'profile',
+            'post',
+            'reel',
+            'carousel_media',
+            'comment',
+            'active_story',
+            'direct_thread',
+            'direct_message',
+          ],
           output_formats: ['json', 'ndjson'],
           features: {
             authenticated_timeline_pagination: true,
@@ -69,11 +96,18 @@ export function createSocialHarvestServer({ scrape = scrapeInstagram } = {}) {
             bounded_comments: true,
             active_stories_opt_in: true,
             story_view_receipt: true,
+            local_media_downloads: true,
+            direct_message_history: true,
+            direct_message_attachment_downloads: true,
+            direct_message_send: true,
+            direct_message_send_types: ['text', 'local_image', 'local_video', 'local_audio', 'gif_or_sticker_search'],
           },
           limitations: [
             'Only content accessible to the configured browser session is collected.',
             'Comments and stories are bounded and may be partial.',
             'Story collection creates Instagram’s normal story-view receipt.',
+            'Opening or fetching a DM conversation may create Instagram’s normal read-state behavior.',
+            'DM snapshots contain private data and are excluded from Git by default.',
             'No CAPTCHA solving, block evasion, private-account bypass or password collection.',
           ],
         },
@@ -97,6 +131,11 @@ export function createSocialHarvestServer({ scrape = scrapeInstagram } = {}) {
           'When true, opens active stories and creates Instagram’s normal story-view receipt.',
         ),
         maxStories: z.number().int().min(1).max(100).default(20),
+        downloadMedia: z.boolean().default(true),
+        downloadThumbnails: z.boolean().default(true),
+        mediaConcurrency: z.number().int().min(1).max(16).default(4),
+        mediaRetries: z.number().int().min(0).max(5).default(2),
+        maxMediaBytes: z.number().int().min(1024 * 1024).max(2_147_483_647).default(500 * 1024 * 1024),
         headless: z.boolean().default(true),
         minDelayMs: z.number().int().min(250).max(60_000).default(1200),
         maxScrolls: z.number().int().min(1).max(500).default(50),
@@ -139,6 +178,79 @@ export function createSocialHarvestServer({ scrape = scrapeInstagram } = {}) {
       });
 
       return toolResult({ job_id: jobId, status: job.status });
+    },
+  );
+
+  server.registerTool(
+    'instagram_send_message',
+    {
+      title: 'Send Instagram message now',
+      description: 'Immediately send content to an exact Instagram username through the authenticated web composer. Text, one local attachment batch, and one GIF/sticker selection are separate sent message parts. All provided parts are validated before sending starts.',
+      inputSchema: {
+        username: z.string().trim().regex(/^[a-zA-Z0-9._]{1,30}$/),
+        text: z.string().max(1000).optional(),
+        attachments: z.array(z.string().min(1)).max(10).default([]).describe(
+          'Local JPEG, PNG, MP4, MOV, or audio file paths. Local GIF files are not accepted by the current Instagram composer; use gifQuery.',
+        ),
+        gifQuery: z.string().max(100).optional().describe(
+          'Search Instagram’s GIF/sticker picker; choosing the indexed result sends it immediately.',
+        ),
+        gifIndex: z.number().int().min(0).max(50).default(0),
+        maxAttachmentBytes: z.number().int().min(1).max(2_147_483_647).default(100 * 1024 * 1024),
+        profileDir: z.string().default('./.playwright-profile/instagram'),
+        headless: z.boolean().default(true),
+        maxThreadPages: z.number().int().min(1).max(100).default(25),
+        pageSize: z.number().int().min(1).max(100).default(50),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
+    },
+    async (args) => {
+      try {
+        return toolResult(await sendMessage(args));
+      } catch (error) {
+        return directError(error, 'direct_send_failed');
+      }
+    },
+  );
+
+  server.registerTool(
+    'instagram_get_messages',
+    {
+      title: 'Capture Instagram messages',
+      description: 'Capture recent messages from the existing conversation with an exact Instagram username, save the full bounded history and downloadable attachments locally, and return only a small preview. This does not send a message, but Instagram may apply normal read-state behavior.',
+      inputSchema: {
+        username: z.string().trim().regex(/^[a-zA-Z0-9._]{1,30}$/),
+        limit: z.number().int().min(1).max(1000).default(100),
+        previewLimit: z.number().int().min(1).max(50).default(20),
+        outputDir: z.string().default('./dm-exports'),
+        profileDir: z.string().default('./.playwright-profile/instagram'),
+        headless: z.boolean().default(true),
+        maxThreadPages: z.number().int().min(1).max(100).default(25),
+        maxMessagePages: z.number().int().min(1).max(200).default(100),
+        pageSize: z.number().int().min(1).max(100).default(50),
+        downloadMedia: z.boolean().default(true),
+        mediaConcurrency: z.number().int().min(1).max(16).default(4),
+        mediaRetries: z.number().int().min(0).max(5).default(2),
+        maxMediaBytes: z.number().int().min(1024 * 1024).max(2_147_483_647).default(500 * 1024 * 1024),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
+    },
+    async (args) => {
+      try {
+        return toolResult(await captureMessages(args));
+      } catch (error) {
+        return directError(error, 'direct_capture_failed');
+      }
     },
   );
 

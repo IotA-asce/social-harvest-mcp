@@ -46,6 +46,17 @@ export class ExportStore {
       output_directory: this.exportDir,
       options,
       counts: { posts: 0, reels: 0, stories: 0, comments: 0, errors: 0 },
+      media: {
+        enabled: options.downloadMedia !== false,
+        thumbnails_enabled: options.downloadThumbnails !== false,
+        references: 0,
+        unique_urls: 0,
+        downloaded: 0,
+        existing: 0,
+        failed: 0,
+        bytes: 0,
+        completeness: options.downloadMedia === false ? 'not_requested' : 'unknown',
+      },
       completeness: {
         posts: 'unknown',
         reels: 'unknown',
@@ -85,6 +96,20 @@ export class ExportStore {
 
   checkpoint(value) {
     writeJson(this.paths.checkpoint, { updated_at: nowIso(), ...value });
+  }
+
+  setMediaSummary(summary = {}) {
+    this.manifest.media = {
+      ...this.manifest.media,
+      ...summary,
+    };
+    const attempted = this.manifest.media.downloaded + this.manifest.media.existing;
+    if (this.manifest.media.enabled) {
+      this.manifest.media.completeness = this.manifest.media.failed > 0
+        ? 'partial'
+        : (attempted >= this.manifest.media.unique_urls ? 'complete' : 'unknown');
+    }
+    this.flushManifest();
   }
 
   previousCheckpoint() {

@@ -41,8 +41,17 @@ test('ExportStore creates a manifest and records', () => {
     options: { includeStories: false, includeComments: true },
   });
   store.appendRecord('posts', { id: '1' });
+  store.setMediaSummary({
+    references: 2,
+    unique_urls: 2,
+    downloaded: 1,
+    existing: 1,
+    bytes: 42,
+  });
   const manifest = store.complete();
   assert.equal(manifest.status, 'completed');
   assert.equal(manifest.counts.posts, 1);
+  assert.equal(manifest.media.completeness, 'complete');
+  assert.equal(manifest.media.bytes, 42);
   assert.ok(fs.existsSync(store.paths.posts));
 });
