@@ -6,7 +6,7 @@ import { MediaDownloader } from '../core/media-downloader.js';
 import { asError, clampInt, nowIso } from '../core/utils.js';
 import { findDirectThread, normalizeDirectHistory } from './direct-adapters.js';
 import { downloadDirectMessageMedia } from './media.js';
-import { openInstagramContext } from './session.js';
+import { instagramSessionManager } from './session-manager.js';
 
 const DIRECT_INBOX_PATH = '/api/v1/direct_v2/inbox/';
 
@@ -17,6 +17,16 @@ export class DirectError extends Error {
     this.code = code;
     this.details = details;
   }
+}
+
+async function acquireDirectPage(options, dependencies, purpose) {
+  if (dependencies.openContext) {
+    const context = await dependencies.openContext({ profileDir: options.profileDir, headless: options.headless });
+    const page = context.pages()[0] || await context.newPage();
+    return { context, page, release: () => context.close().catch(() => {}) };
+  }
+  const manager = dependencies.sessionManager || instagramSessionManager;
+  return manager.acquire({ profileDir: options.profileDir, headless: options.headless, purpose });
 }
 
 export function normalizeDirectOptions(input = {}) {
@@ -376,12 +386,11 @@ async function submitComposerParts(page, options, hooks = {}, parts = []) {
 
 export async function sendInstagramMessage(input, hooks = {}, dependencies = {}) {
   const options = validateDirectSendOptions(input);
-  const openContext = dependencies.openContext || openInstagramContext;
-  let context;
+  let lease;
   let parts = [];
   try {
-    context = await openContext({ profileDir: options.profileDir, headless: options.headless });
-    const page = context.pages()[0] || await context.newPage();
+    lease = await acquireDirectPage(options, dependencies, 'direct-send');
+    const { page } = lease;
     let thread;
     if (dependencies.findThread) {
       thread = await dependencies.findThread({ username: options.username, page });
@@ -435,7 +444,7 @@ export async function sendInstagramMessage(input, hooks = {}, dependencies = {})
     }
     throw error;
   } finally {
-    await context?.close().catch(() => {});
+    await lease?.release().catch(() => {});
   }
 }
 
@@ -446,11 +455,10 @@ export async function captureInstagramMessages(input, hooks = {}, dependencies =
     target: options.username,
     options,
   });
-  const openContext = dependencies.openContext || openInstagramContext;
-  let context;
+  let lease;
   try {
-    context = await openContext({ profileDir: options.profileDir, headless: options.headless });
-    const page = context.pages()[0] || await context.newPage();
+    lease = await acquireDirectPage(options, dependencies, 'direct-capture');
+    const { page } = lease;
     await page.goto('https://www.instagram.com/direct/inbox/', {
       waitUntil: 'domcontentloaded',
       timeout: 60_000,
@@ -520,6 +528,6 @@ export async function captureInstagramMessages(input, hooks = {}, dependencies =
       exportDir: store.directory,
     });
   } finally {
-    await context?.close().catch(() => {});
+    await lease?.release().catch(() => {});
   }
 }

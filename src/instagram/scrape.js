@@ -5,7 +5,7 @@ import { asError, clampInt, nowIso, sleep } from '../core/utils.js';
 import { discoverContentUrls } from './discover.js';
 import { extractContent, extractProfile, extractStories } from './extract.js';
 import { downloadProfileMedia, downloadRecordMedia } from './media.js';
-import { openInstagramContext } from './session.js';
+import { instagramSessionManager } from './session-manager.js';
 
 export function normalizeOptions(input = {}) {
   return {
@@ -47,14 +47,15 @@ export async function scrapeInstagram(input, hooks = {}) {
       })
     : null;
 
-  let context;
+  let lease;
   try {
     hooks.onProgress?.({ stage: 'launch', exportDir: store.exportDir });
-    context = await openInstagramContext({
+    lease = await instagramSessionManager.acquire({
       profileDir: options.profileDir,
       headless: options.headless,
+      purpose: 'profile-export',
     });
-    const page = context.pages()[0] || await context.newPage();
+    const { page } = lease;
 
     const discovery = await discoverContentUrls(page, {
       username: options.username,
@@ -193,6 +194,6 @@ export async function scrapeInstagram(input, hooks = {}) {
       cause: error,
     });
   } finally {
-    await context?.close().catch(() => {});
+    await lease?.release().catch(() => {});
   }
 }
