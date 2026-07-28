@@ -1,10 +1,10 @@
 # Social Harvest MCP
 
-A local, agent-native Instagram exporter and direct-message integration for Claude Code, Codex, OpenCode and other MCP clients.
+A local, agent-native Instagram exporter and inbox platform for Claude Code, Codex, OpenCode and other MCP clients.
 
-The project opens a persistent Chromium profile that **you log into manually**. It exports session-accessible profile metadata, posts, reels, captions, hashtags, mentions, best-effort comments, optionally active stories, and all referenced media files. It can also capture bounded DM history with local attachments and explicitly send text, local media, or a GIF/sticker through Instagram’s web composer. It does not collect passwords, solve CAPTCHAs, bypass private accounts or attempt anti-bot evasion.
+The project opens a persistent Chromium profile that **you log into manually**. It exports session-accessible profile content and referenced media. Its browser-only inbox integration synchronizes visible Primary, General, Requests, and system folders into a searchable local SQLite database, downloads attachments, supports groups and immediate messaging actions, and can run an optional adaptive monitor. It does not collect passwords, solve CAPTCHAs, bypass private accounts or attempt anti-bot evasion.
 
-## MVP capabilities
+## Capabilities
 
 - CLI and MCP server
 - Manual authenticated Instagram browser session
@@ -18,6 +18,13 @@ The project opens a persistent Chromium profile that **you log into manually**. 
 - Exact-username DM history capture with cursor pagination and private local snapshots
 - Local DM attachment downloads for image, video, audio, and animated media exposed by Instagram
 - Explicit immediate sending for text, local image/video/audio batches, and GIF/sticker search results
+- Primary, General, Requests, and system-visible inbox synchronization, including groups
+- SQLite WAL storage with normalized participants, messages, attachments, reactions, receipts, sync cursors, and FTS5 search
+- Content-addressed local inbox media with SHA-256 deduplication
+- Reply, react/unreact, mark read/unread, and accept/decline request actions
+- Durable, acknowledged inbox event queue with silent first seeding
+- Optional manual inbox monitor with jitter, bounded backoff, and authentication pause
+- Mutation replay protection through optional `clientRequestId` values
 - JSON manifest and profile record
 - NDJSON post, reel, story, comment and error streams
 - Checkpoint files and explicit completeness labels
@@ -102,6 +109,33 @@ npm run download-media -- --export-dir ./exports/instagram/nasa/2026-07-28T...
 
 The backfill rewrites each JSON/NDJSON file through a temporary sibling and atomically replaces it after that file is complete. Existing deterministic media files are hashed and reused.
 
+## Local inbox
+
+Synchronize every supported inbox folder:
+
+```bash
+npm run sync-inbox -- --folders primary,general,requests,system
+npm run inbox-status
+```
+
+The same workflow is available through `instagram_start_inbox_sync` and `social_job_status`. The first successful synchronization of each account/folder is a silent seed: existing history is stored but does not generate a flood of “new message” events. Later synchronization runs add deduplicated events.
+
+Inbox data is retained until an explicit confirmed purge and is stored as:
+
+```text
+inbox-data/
+├── instagram.sqlite
+├── instagram.sqlite-wal
+├── instagram.sqlite-shm
+└── media/
+    └── ab/
+        └── abcdef...<original-extension>
+```
+
+`inbox-data/` is excluded from Git. Directories are forced to owner-only mode (`0700`) and the database/media files to owner read/write mode (`0600`) on platforms that support POSIX permissions. The database and media are otherwise **plaintext**; filesystem permissions and device security are the only protection in this release.
+
+Folder names are normalized to `primary`, `general`, `requests`, and `system`; Instagram’s `main` label maps to `primary`. The `system` folder combines Instagram’s current spam/hidden numeric buckets. Threads from an unrecognized internal response are stored as `other`, but public MCP folder filters accept only the four supported values.
+
 ## MCP server
 
 Start it directly:
@@ -114,13 +148,27 @@ Available tools:
 
 - `social_capabilities`
 - `instagram_start_export`
+- `instagram_start_inbox_sync`
+- `social_job_status`
+- `social_export_status` (compatibility alias)
 - `instagram_get_messages`
 - `instagram_send_message`
-- `social_export_status`
+- `instagram_list_conversations`
+- `instagram_get_conversation`
+- `instagram_search_messages`
+- `instagram_set_message_reaction`
+- `instagram_set_conversation_state`
+- `instagram_handle_message_request`
+- `instagram_start_inbox_monitor`
+- `instagram_inbox_monitor_status`
+- `instagram_stop_inbox_monitor`
+- `instagram_list_inbox_events`
+- `instagram_ack_inbox_events`
+- `instagram_purge_inbox_data`
 - `social_list_export_files`
 - `social_read_export`
 
-The export tool returns immediately with a job ID. Agents should poll status and read the generated files in bounded pages.
+Export and inbox-sync tools return immediately with a job ID. Agents should poll `social_job_status`; `social_export_status` remains available so existing clients do not break.
 
 ### Direct messages
 
@@ -139,13 +187,23 @@ dm-exports/
 
 The MCP response contains only a bounded preview; `messages.ndjson` contains the complete requested snapshot (up to the configured maximum of 1,000 messages). `/dm-exports/` is excluded from Git. Opening or fetching a conversation may create Instagram’s normal read-state behavior.
 
-`instagram_send_message` is an immediate external-write tool. It accepts:
+`instagram_send_message` is an immediate external-write tool. It targets exactly one `username` or stable `threadId`; thread targeting supports groups. It accepts:
 
 - `text` (up to 1,000 characters);
 - `attachments`, a batch of up to 10 local JPEG/PNG, MP4/MOV, or audio files;
 - `gifQuery` and optional `gifIndex`, which select and immediately send a result from Instagram’s GIF/sticker picker.
+- optional `replyToMessageId`, which maps one rendered message and fails closed when the mapping is absent or ambiguous;
+- optional `clientRequestId`, which returns the stored successful result on retry instead of clicking again.
 
 All inputs and local files are validated before the browser opens. When text, attachments, and a GIF/sticker are supplied together, Instagram receives them as separate message parts. The current web composer does not accept a local `.gif` upload; use `gifQuery` for GIF/sticker sending.
+
+Reaction, conversation-state, request-handling, and send mutations happen immediately. They return `submitted`, which means Instagram accepted the authenticated browser request or composer interaction; it does not mean delivered or read. Use a unique `clientRequestId` for safely retryable automation. IDs are retained in the local mutation audit table alongside the stored result or failure.
+
+### Inbox events and monitoring
+
+Subsequent syncs can persist new-message, reaction-change, explicit-unsend, message-request, and folder-change events. `instagram_list_inbox_events` reads the durable queue; `instagram_ack_inbox_events` only changes local acknowledgement state and never changes Instagram. Events stay stored until acknowledged or explicitly purged.
+
+`instagram_start_inbox_monitor` manually starts an immediate sync followed by 60-second polling with ±15% jitter. Transient failures back off exponentially to 15 minutes. An authentication, checkpoint, or challenge failure pauses the monitor and releases its browser hold. The monitor never auto-resumes after a pause or process restart; start it again explicitly after resolving authentication. Stop it with `instagram_stop_inbox_monitor`.
 
 ### Claude Code
 
@@ -183,13 +241,13 @@ Each record includes:
 
 ## Important limitations
 
-Instagram changes its pages frequently. This exporter captures the profile timeline response generated by the authenticated web page, normalizes embedded page data, and retains metadata/DOM fallbacks. DM history uses the session-authenticated web inbox/thread endpoints, while sending uses visible composer controls. The project does not persist session tokens, but endpoint, response-shape, or composer changes can still require an adapter update.
+Instagram changes its pages frequently. This project captures authenticated web responses and uses session-authenticated inbox/thread endpoints plus visible composer and message-action controls. It deliberately does not use Meta OAuth, the official Instagram APIs, or webhooks. Endpoint names, folder behavior, response shapes, and rendered controls can change without notice and may require an adapter update.
 
 “Complete” means all records discoverable in the current session up to configured limits. It does not include deleted content, expired stories, inaccessible private content, content hidden by the platform, or comments that Instagram did not load.
 
 Stories and comments are explicitly labeled best-effort. Eligible professional accounts should prefer an official Instagram API integration when its permissions and data coverage satisfy the export.
 
-DM completeness is bounded by the requested message limit, inbox scan limit, the authenticated account’s visibility, disappearing-message state, and what Instagram’s current web endpoints return. A `submitted` send result means the composer accepted the interaction; it is not a delivery or read receipt.
+DM completeness is bounded by configured inbox/thread pages, the authenticated account’s visibility, disappearing-message state, and what Instagram’s current web endpoints return. Absence is never interpreted as deletion; only explicit tombstones/unsend state are stored as deletion. Media failures are reported separately and do not roll back successfully synchronized message metadata.
 
 ## Test and syntax check
 

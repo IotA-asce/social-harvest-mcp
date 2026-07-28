@@ -1,6 +1,6 @@
 {
   "name": "social-harvest-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Agent-native, authorized Instagram exporter for Claude Code, Codex, OpenCode and other MCP clients.",
   "type": "module",
   "private": true,
@@ -10,17 +10,20 @@
   "scripts": {
     "login": "node src/cli.js login",
     "scrape": "node src/cli.js scrape",
+    "sync-inbox": "node src/cli.js sync-inbox",
+    "inbox-status": "node src/cli.js inbox-status",
     "download-media": "node src/cli.js download-media",
     "doctor": "node src/cli.js doctor",
     "mcp": "node src/mcp-server.js",
     "test": "node --test",
-    "check": "node --check src/cli.js && node --check src/mcp-server.js && node --check src/core/media-downloader.js && node --check src/core/direct-store.js && node --check src/instagram/scrape.js && node --check src/instagram/media.js && node --check src/instagram/direct-adapters.js && node --check src/instagram/direct.js"
+    "check": "node --check src/cli.js && node --check src/mcp-server.js && node --check src/core/media-downloader.js && node --check src/core/direct-store.js && node --check src/core/inbox-database.js && node --check src/instagram/scrape.js && node --check src/instagram/media.js && node --check src/instagram/direct-adapters.js && node --check src/instagram/direct.js && node --check src/instagram/session-manager.js && node --check src/instagram/inbox-sync.js && node --check src/instagram/inbox-service.js && node --check src/instagram/inbox-actions.js && node --check src/instagram/inbox-monitor.js"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.17.0",
+    "better-sqlite3": "12.6.2",
     "playwright": "^1.54.0",
     "zod": "^3.25.0"
   }

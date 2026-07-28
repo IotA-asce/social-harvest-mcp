@@ -4,7 +4,7 @@ import readline from 'node:readline';
 import { once } from 'node:events';
 
 import { MediaDownloader } from '../core/media-downloader.js';
-import { readJson, safeSegment } from '../core/utils.js';
+import { readJson, safeSegment, sha256 } from '../core/utils.js';
 
 const RECORD_FILES = ['posts.ndjson', 'reels.ndjson', 'stories.ndjson'];
 
@@ -83,6 +83,40 @@ export async function downloadDirectMessageMedia(message, { downloader }) {
     };
   }));
   return message;
+}
+
+export async function downloadInboxMessageMedia(message, {
+  downloader,
+  database,
+  threadId = message?.thread_id,
+}) {
+  if (!Array.isArray(message?.attachments)) return [];
+  return Promise.all(message.attachments.map(async (attachment, index) => {
+    if (!attachment?.source_url) return null;
+    const result = await downloader.download({
+      url: attachment.source_url,
+      relativeBase: `incoming/${sha256(attachment.source_url)}`,
+    });
+    if (!['downloaded', 'existing'].includes(result.status)) {
+      database.updateAttachment({ threadId, messageId: message.message_id, attachmentIndex: index,
+        status: 'failed', error: result.error || { message: 'Media download failed.' } });
+      return result;
+    }
+    const source = path.resolve(database.rootDir, result.path);
+    const extension = path.extname(source);
+    const relative = path.join('media', result.sha256.slice(0, 2), `${result.sha256}${extension}`);
+    const target = path.resolve(database.rootDir, relative);
+    fs.mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 });
+    if (source !== target) {
+      if (fs.existsSync(target)) fs.unlinkSync(source);
+      else fs.renameSync(source, target);
+    }
+    fs.chmodSync(target, 0o600);
+    database.updateAttachment({ threadId, messageId: message.message_id, attachmentIndex: index,
+      localPath: relative, contentType: result.content_type, sizeBytes: result.size_bytes,
+      sha256: result.sha256, status: 'downloaded', error: null });
+    return { ...result, path: relative };
+  }));
 }
 
 function writeJsonAtomic(file, value) {

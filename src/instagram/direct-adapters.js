@@ -171,6 +171,9 @@ export function normalizeDirectMessage(item, { thread, viewer = null } = {}) {
   const text = cleanText(item?.text ?? item?.reel_share?.text ?? item?.link?.text);
   const attachments = directAttachments(item);
   const sentAt = timestampIso(item?.timestamp);
+  const explicitlyDeleted = item?.is_unsent === true
+    || item?.is_deleted === true
+    || ['placeholder', 'deleted', 'unsent'].includes(itemType);
 
   return {
     schema_version: '1.0.0',
@@ -191,6 +194,7 @@ export function normalizeDirectMessage(item, { thread, viewer = null } = {}) {
     reply_to_message_id: identifier(item?.replied_to_message_id ?? item?.reply_to_message_id),
     disappearing: item?.is_disappearing === true,
     unsupported: !SUPPORTED_ITEM_TYPES.has(itemType),
+    deleted_at: explicitlyDeleted ? (timestampIso(item?.deleted_at ?? item?.timestamp) || nowIso()) : null,
     access: { mode: 'authenticated_browser', visibility: 'session_accessible_private' },
     extraction: {
       source: 'instagram_web_direct_v2',
@@ -205,6 +209,25 @@ export function normalizeDirectMessage(item, { thread, viewer = null } = {}) {
       ].join('|')),
     },
   };
+}
+
+export function normalizeInboxThread(rawThread, { viewer = null, folder = 'primary' } = {}) {
+  const normalized = normalizeDirectHistory(rawThread, {
+    viewer,
+    limit: Math.max(1, rawThread?.items?.length || 1),
+  });
+  const receipts = Object.entries(rawThread?.last_seen_at || {}).map(([participantId, receipt]) => ({
+    participant_id: participantId,
+    watermark_timestamp: timestampIso(receipt?.timestamp ?? receipt?.item_id ?? receipt),
+  }));
+  normalized.thread.folder = folder;
+  normalized.thread.pending = rawThread?.pending === true || rawThread?.is_pending === true || folder === 'requests';
+  normalized.thread.unread_count = Math.max(0, Number(rawThread?.read_state === 0
+    ? (rawThread?.unread_count || 1)
+    : (rawThread?.unread_count || 0)));
+  normalized.thread.marked_unread = rawThread?.marked_unread === true;
+  normalized.receipts = receipts;
+  return normalized;
 }
 
 export function normalizeDirectHistory(thread, {

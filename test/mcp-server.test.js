@@ -21,9 +21,23 @@ test('MCP server exposes direct-message capture with explicit annotations', asyn
     assert.deepEqual(listing.tools.map((tool) => tool.name), [
       'social_capabilities',
       'instagram_start_export',
+      'instagram_start_inbox_sync',
+      'social_job_status',
+      'social_export_status',
       'instagram_send_message',
       'instagram_get_messages',
-      'social_export_status',
+      'instagram_list_conversations',
+      'instagram_get_conversation',
+      'instagram_search_messages',
+      'instagram_set_message_reaction',
+      'instagram_set_conversation_state',
+      'instagram_handle_message_request',
+      'instagram_start_inbox_monitor',
+      'instagram_inbox_monitor_status',
+      'instagram_stop_inbox_monitor',
+      'instagram_list_inbox_events',
+      'instagram_ack_inbox_events',
+      'instagram_purge_inbox_data',
       'social_read_export',
       'social_list_export_files',
     ]);
@@ -41,6 +55,68 @@ test('MCP server exposes direct-message capture with explicit annotations', asyn
     const sendTool = listing.tools.find((tool) => tool.name === 'instagram_send_message');
     assert.equal(sendTool.annotations.readOnlyHint, false);
     assert.equal(sendTool.annotations.idempotentHint, false);
+  } finally {
+    await client.close();
+    await server.close();
+  }
+});
+
+test('MCP inbox surface delegates bounded reads, immediate actions, monitor lifecycle, events, and purge', async () => {
+  const calls = [];
+  const inboxService = {
+    sync: async (args, hooks) => { hooks.onProgress?.({ stage: 'fixture-sync' }); return { folders: args.folders }; },
+    listConversations: (args) => ({ conversations: [{ thread_id: 'thread-1', folder: args.folder }], has_more: false }),
+    getConversation: (threadId) => ({ thread: { thread_id: threadId }, messages: [] }),
+    searchMessages: (args) => ({ matches: [{ message_id: 'message-1', text: args.query }], has_more: false }),
+    listEvents: () => ({ events: [{ event_id: 1 }] }),
+    acknowledgeEvents: () => ({ acknowledged: 1 }),
+    purge: (args) => ({ removed_threads: args.threadId ? 1 : 0 }),
+    close() {},
+  };
+  const inboxActions = {
+    send: async (args) => ({ status: 'submitted', thread_id: args.threadId, recipient: args.username }),
+    setReaction: async (args) => { calls.push(['reaction', args.emoji]); return { status: 'submitted' }; },
+    setConversationState: async (args) => { calls.push(['state', args.state]); return { status: 'submitted' }; },
+    handleRequest: async (args) => { calls.push(['request', args.action]); return { status: 'submitted' }; },
+  };
+  let monitorState = 'stopped';
+  const inboxMonitor = {
+    async start() { monitorState = 'running'; return this.status(); },
+    status() { return { status: monitorState }; },
+    async stop() { monitorState = 'stopped'; return this.status(); },
+  };
+  const { client, server } = await connectedServer({ inboxService, inboxActions, inboxMonitor });
+  try {
+    const listed = await client.callTool({ name: 'instagram_list_conversations', arguments: { folder: 'general' } });
+    assert.equal(listed.structuredContent.conversations[0].folder, 'general');
+    const conversation = await client.callTool({ name: 'instagram_get_conversation', arguments: { threadId: 'thread-1' } });
+    assert.equal(conversation.structuredContent.thread.thread_id, 'thread-1');
+    const search = await client.callTool({ name: 'instagram_search_messages', arguments: { query: 'fixture' } });
+    assert.equal(search.structuredContent.matches[0].text, 'fixture');
+    await client.callTool({ name: 'instagram_set_message_reaction', arguments: {
+      threadId: 'thread-1', messageId: 'message-1', emoji: '🔥', clientRequestId: 'reaction-1',
+    } });
+    await client.callTool({ name: 'instagram_set_conversation_state', arguments: {
+      threadId: 'thread-1', state: 'unread',
+    } });
+    await client.callTool({ name: 'instagram_handle_message_request', arguments: {
+      threadId: 'thread-1', action: 'accept',
+    } });
+    assert.deepEqual(calls, [['reaction', '🔥'], ['state', 'unread'], ['request', 'accept']]);
+    assert.equal((await client.callTool({ name: 'instagram_start_inbox_monitor', arguments: {} })).structuredContent.status, 'running');
+    assert.equal((await client.callTool({ name: 'instagram_inbox_monitor_status', arguments: {} })).structuredContent.status, 'running');
+    assert.equal((await client.callTool({ name: 'instagram_stop_inbox_monitor', arguments: {} })).structuredContent.status, 'stopped');
+    assert.equal((await client.callTool({ name: 'instagram_list_inbox_events', arguments: {} })).structuredContent.events[0].event_id, 1);
+    assert.equal((await client.callTool({ name: 'instagram_ack_inbox_events', arguments: { eventIds: [1] } })).structuredContent.acknowledged, 1);
+    assert.equal((await client.callTool({ name: 'instagram_purge_inbox_data', arguments: {
+      threadId: 'thread-1', confirm: true,
+    } })).structuredContent.removed_threads, 1);
+
+    const started = await client.callTool({ name: 'instagram_start_inbox_sync', arguments: { downloadMedia: false } });
+    await new Promise((resolve) => setImmediate(resolve));
+    const status = await client.callTool({ name: 'social_job_status', arguments: { jobId: started.structuredContent.job_id } });
+    assert.equal(status.structuredContent.kind, 'instagram_inbox_sync');
+    assert.equal(status.structuredContent.status, 'completed');
   } finally {
     await client.close();
     await server.close();
