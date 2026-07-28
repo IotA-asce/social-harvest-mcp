@@ -69,6 +69,7 @@ export class MediaDownloader {
   constructor({
     rootDir,
     fetchImpl = globalThis.fetch,
+    concurrency = 4,
     maxBytes = 500 * 1024 * 1024,
     retries = 2,
     retryDelayMs = 400,
@@ -77,10 +78,13 @@ export class MediaDownloader {
     this.rootDir = path.resolve(rootDir);
     this.mediaDir = path.join(this.rootDir, 'media');
     this.fetchImpl = fetchImpl;
+    this.concurrency = Math.max(1, Math.min(16, Number.parseInt(concurrency, 10) || 4));
     this.maxBytes = Number(maxBytes);
     this.retries = Math.max(0, Number.parseInt(retries, 10) || 0);
     this.retryDelayMs = Math.max(0, Number.parseInt(retryDelayMs, 10) || 0);
     this.cache = new Map();
+    this.active = 0;
+    this.queue = [];
     this.stats = {
       references: 0,
       unique_urls: 0,
@@ -90,6 +94,19 @@ export class MediaDownloader {
       bytes: 0,
     };
     ensureDir(this.mediaDir);
+  }
+
+  async withSlot(operation) {
+    if (this.active >= this.concurrency) {
+      await new Promise((resolve) => this.queue.push(resolve));
+    }
+    this.active += 1;
+    try {
+      return await operation();
+    } finally {
+      this.active -= 1;
+      this.queue.shift()?.();
+    }
   }
 
   resolveBase(relativeBase) {
@@ -142,7 +159,7 @@ export class MediaDownloader {
 
     if (this.cache.has(parsed.href)) return this.cache.get(parsed.href);
     this.stats.unique_urls += 1;
-    const pending = this.downloadUnique({ url: parsed.href, basePath });
+    const pending = this.withSlot(() => this.downloadUnique({ url: parsed.href, basePath }));
     this.cache.set(parsed.href, pending);
     return pending;
   }
@@ -244,4 +261,3 @@ export class MediaDownloader {
     };
   }
 }
-

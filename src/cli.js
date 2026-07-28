@@ -6,6 +6,7 @@ import readline from 'node:readline/promises';
 import { stdin as input, stdout as output } from 'node:process';
 import { openInstagramContext, isLoggedIn } from './instagram/session.js';
 import { scrapeInstagram } from './instagram/scrape.js';
+import { downloadExportMedia } from './instagram/media.js';
 import { parseBoolean } from './core/utils.js';
 
 function parseArgs(argv) {
@@ -30,7 +31,7 @@ function parseArgs(argv) {
 }
 
 function printHelp() {
-  console.log(`Social Harvest MCP v0.1.0\n\nCommands:\n  login              Open a persistent browser and log in manually\n  scrape             Export an Instagram profile to JSON/NDJSON\n  doctor             Check local prerequisites and session state\n\nScrape options:\n  --username NAME              Required Instagram username\n  --output-dir PATH            Default: ./exports\n  --profile-dir PATH           Default: ./.playwright-profile/instagram\n  --max-items N                Default: 30\n  --max-comments N             Default: 100 per item\n  --include-comments BOOL      Default: true\n  --include-stories BOOL       Experimental; default: false\n  --max-stories N              Default: 20\n  --headless BOOL              Default: true\n  --min-delay-ms N             Default: 1200\n\nExamples:\n  npm run login\n  npm run scrape -- --username nasa --max-items 20\n  node src/cli.js scrape --username nasa --include-stories true --headless false\n`);
+  console.log(`Social Harvest MCP v0.1.0\n\nCommands:\n  login              Open a persistent browser and log in manually\n  scrape             Export an Instagram profile and local media\n  download-media     Backfill local media into an existing export\n  doctor             Check local prerequisites and session state\n\nScrape options:\n  --username NAME              Required Instagram username\n  --output-dir PATH            Default: ./exports\n  --profile-dir PATH           Default: ./.playwright-profile/instagram\n  --max-items N                Default: 30\n  --max-comments N             Default: 100 per item\n  --include-comments BOOL      Default: true\n  --include-stories BOOL       Experimental; default: false\n  --max-stories N              Default: 20\n  --download-media BOOL        Default: true\n  --download-thumbnails BOOL   Default: true\n  --media-concurrency N        Default: 4\n  --media-retries N            Default: 2\n  --max-media-bytes N          Per-file limit; default: 524288000\n  --headless BOOL              Default: true\n  --min-delay-ms N             Default: 1200\n\nBackfill options:\n  --export-dir PATH            Required existing export run directory\n  --download-thumbnails BOOL   Default: true\n  --media-concurrency N        Default: 4\n\nExamples:\n  npm run login\n  npm run scrape -- --username nasa --max-items 20\n  npm run download-media -- --export-dir ./exports/instagram/nasa/RUN\n  node src/cli.js scrape --username nasa --include-stories true --headless false\n`);
 }
 
 async function login(args) {
@@ -88,6 +89,11 @@ async function scrape(args) {
     includeComments: parseBoolean(args.includeComments, true),
     includeStories: parseBoolean(args.includeStories, false),
     maxStories: args.maxStories,
+    downloadMedia: parseBoolean(args.downloadMedia, true),
+    downloadThumbnails: parseBoolean(args.downloadThumbnails, true),
+    mediaConcurrency: args.mediaConcurrency,
+    mediaRetries: args.mediaRetries,
+    maxMediaBytes: args.maxMediaBytes,
     headless: parseBoolean(args.headless, true),
     minDelayMs: args.minDelayMs,
     maxScrolls: args.maxScrolls,
@@ -99,10 +105,28 @@ async function scrape(args) {
         process.stderr.write(`\n[${event.current}/${event.total}] ${event.url}`);
       } else if (event.stage === 'stories') {
         process.stderr.write('\nCollecting active stories (experimental)...');
+      } else if (event.stage === 'download_media') {
+        process.stderr.write('\nDownloading media locally...');
       }
     },
   });
 
+  process.stderr.write('\n');
+  console.log(JSON.stringify(result, null, 2));
+}
+
+async function downloadMedia(args) {
+  if (!args.exportDir) throw new Error('--export-dir is required');
+  const result = await downloadExportMedia({
+    exportDir: args.exportDir,
+    downloadThumbnails: parseBoolean(args.downloadThumbnails, true),
+    concurrency: args.mediaConcurrency,
+    retries: args.mediaRetries,
+    maxBytes: args.maxMediaBytes,
+    onProgress(event) {
+      process.stderr.write(`\rDownloading ${event.file}${event.record ? ` (${event.record})` : ''}...`);
+    },
+  });
   process.stderr.write('\n');
   console.log(JSON.stringify(result, null, 2));
 }
@@ -118,6 +142,7 @@ async function main() {
   if (command === 'login') return login(args);
   if (command === 'doctor') return doctor(args);
   if (command === 'scrape') return scrape(args);
+  if (command === 'download-media') return downloadMedia(args);
   throw new Error(`Unknown command: ${command}`);
 }
 

@@ -10,6 +10,7 @@
   "scripts": {
     "login": "node src/cli.js login",
     "scrape": "node src/cli.js scrape",
+    "download-media": "node src/cli.js download-media",
     "doctor": "node src/cli.js doctor",
     "mcp": "node src/mcp-server.js",
     "test": "node --test",
