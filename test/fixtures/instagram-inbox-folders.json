@@ -1,0 +1,39 @@
+{
+  "viewer": { "pk": "viewer-1", "username": "fixture.viewer", "full_name": "Fixture Viewer" },
+  "folders": {
+    "primary": {
+      "thread_id": "thread-primary",
+      "thread_title": "Primary Friend",
+      "viewer_id": "viewer-1",
+      "users": [{ "pk": "user-1", "username": "primary.friend" }],
+      "items": [{ "item_id": "primary-1", "user_id": "user-1", "timestamp": 1785232800000000, "item_type": "text", "text": "Primary hello" }],
+      "unread_count": 1,
+      "has_older": false
+    },
+    "general": {
+      "thread_id": "thread-general",
+      "thread_title": "Design Group",
+      "viewer_id": "viewer-1",
+      "is_group": true,
+      "users": [{ "pk": "user-2", "username": "design.friend" }, { "pk": "user-3", "username": "second.friend" }],
+      "items": [{ "item_id": "general-1", "user_id": "user-2", "timestamp": 1785232860000000, "item_type": "text", "text": "Group hello" }],
+      "has_older": false
+    },
+    "requests": {
+      "thread_id": "thread-request",
+      "viewer_id": "viewer-1",
+      "is_pending": true,
+      "users": [{ "pk": "user-4", "username": "request.friend" }],
+      "items": [{ "item_id": "request-1", "user_id": "user-4", "timestamp": 1785232920000000, "item_type": "text", "text": "Request hello" }],
+      "has_older": false
+    },
+    "system": {
+      "thread_id": "thread-system",
+      "thread_title": "Instagram",
+      "viewer_id": "viewer-1",
+      "users": [{ "pk": "instagram", "username": "instagram" }],
+      "items": [{ "item_id": "system-1", "user_id": "instagram", "timestamp": 1785232980000000, "item_type": "action_log" }],
+      "has_older": false
+    }
+  }
+}
