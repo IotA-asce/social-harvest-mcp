@@ -241,7 +241,7 @@ Each record includes:
 
 ## Important limitations
 
-Instagram changes its pages frequently. This project captures authenticated web responses and uses session-authenticated inbox/thread endpoints plus visible composer controls. It deliberately does not use Meta OAuth, the official Instagram APIs, or webhooks. Endpoint names, folder behavior, response shapes, reaction routes, request routes, and rendered controls can change without notice and may require an adapter update.
+Instagram changes its pages frequently. This project captures authenticated web responses and uses session-authenticated inbox/thread endpoints plus visible composer and message-action controls. It deliberately does not use Meta OAuth, the official Instagram APIs, or webhooks. Endpoint names, folder behavior, response shapes, and rendered controls can change without notice and may require an adapter update.
 
 “Complete” means all records discoverable in the current session up to configured limits. It does not include deleted content, expired stories, inaccessible private content, content hidden by the platform, or comments that Instagram did not load.
 

@@ -369,6 +369,14 @@ export class InboxDatabase {
       has_older: rows.length > bounded };
   }
 
+  findMessage(messageId, threadId = null) {
+    const rows = threadId
+      ? this.db.prepare('SELECT * FROM messages WHERE thread_id = ? AND message_id = ?').all(String(threadId), String(messageId))
+      : this.db.prepare('SELECT * FROM messages WHERE message_id = ? LIMIT 2').all(String(messageId));
+    if (rows.length !== 1) return { message: null, matches: rows.length };
+    return { message: this.#messageRow(rows[0]), matches: 1 };
+  }
+
   searchMessages({ query, threadId, folder, sender, before, after, limit = 50, offset = 0 } = {}) {
     const term = String(query || '').trim();
     if (!term) throw new Error('query is required.');
