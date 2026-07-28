@@ -8,6 +8,8 @@ import { openInstagramContext, isLoggedIn } from './instagram/session.js';
 import { scrapeInstagram } from './instagram/scrape.js';
 import { downloadExportMedia } from './instagram/media.js';
 import { parseBoolean } from './core/utils.js';
+import { InstagramInboxService } from './instagram/inbox-service.js';
+import { instagramSessionManager } from './instagram/session-manager.js';
 
 function parseArgs(argv) {
   const args = { _: [] };
@@ -31,7 +33,7 @@ function parseArgs(argv) {
 }
 
 function printHelp() {
-  console.log(`Social Harvest MCP v0.1.0\n\nCommands:\n  login              Open a persistent browser and log in manually\n  scrape             Export an Instagram profile and local media\n  download-media     Backfill local media into an existing export\n  doctor             Check local prerequisites and session state\n\nScrape options:\n  --username NAME              Required Instagram username\n  --output-dir PATH            Default: ./exports\n  --profile-dir PATH           Default: ./.playwright-profile/instagram\n  --max-items N                Default: 30\n  --max-comments N             Default: 100 per item\n  --include-comments BOOL      Default: true\n  --include-stories BOOL       Experimental; default: false\n  --max-stories N              Default: 20\n  --download-media BOOL        Default: true\n  --download-thumbnails BOOL   Default: true\n  --media-concurrency N        Default: 4\n  --media-retries N            Default: 2\n  --max-media-bytes N          Per-file limit; default: 524288000\n  --headless BOOL              Default: true\n  --min-delay-ms N             Default: 1200\n\nBackfill options:\n  --export-dir PATH            Required existing export run directory\n  --download-thumbnails BOOL   Default: true\n  --media-concurrency N        Default: 4\n\nExamples:\n  npm run login\n  npm run scrape -- --username nasa --max-items 20\n  npm run download-media -- --export-dir ./exports/instagram/nasa/RUN\n  node src/cli.js scrape --username nasa --include-stories true --headless false\n`);
+  console.log(`Social Harvest MCP v0.2.0\n\nCommands:\n  login              Open a persistent browser and log in manually\n  scrape             Export an Instagram profile and local media\n  sync-inbox         Synchronize selected Instagram DM folders to SQLite\n  inbox-status       Inspect local inbox counts and database integrity\n  download-media     Backfill local media into an existing export\n  doctor             Check local prerequisites and session state\n\nInbox options:\n  --inbox-dir PATH             Default: ./inbox-data\n  --profile-dir PATH           Default: ./.playwright-profile/instagram\n  --folders LIST               Comma-separated primary,general,requests,system\n  --max-inbox-pages N          Default: 10\n  --max-message-pages N        Default: 10\n  --download-media BOOL        Default: true\n  --headless BOOL              Default: true\n\nScrape options:\n  --username NAME              Required Instagram username\n  --output-dir PATH            Default: ./exports\n  --max-items N                Default: 30\n  --max-comments N             Default: 100 per item\n  --include-comments BOOL      Default: true\n  --include-stories BOOL       Experimental; default: false\n  --max-stories N              Default: 20\n  --download-thumbnails BOOL   Default: true\n  --media-concurrency N        Default: 4\n  --media-retries N            Default: 2\n  --max-media-bytes N          Per-file limit; default: 524288000\n  --min-delay-ms N             Default: 1200\n\nExamples:\n  npm run login\n  npm run sync-inbox -- --folders primary,general,requests,system\n  npm run inbox-status\n  npm run scrape -- --username nasa --max-items 20\n`);
 }
 
 async function login(args) {
@@ -131,6 +133,56 @@ async function downloadMedia(args) {
   console.log(JSON.stringify(result, null, 2));
 }
 
+async function syncInbox(args) {
+  const service = new InstagramInboxService({ inboxDir: args.inboxDir });
+  try {
+    const result = await service.sync({
+      inboxDir: args.inboxDir,
+      profileDir: args.profileDir,
+      headless: parseBoolean(args.headless, true),
+      folders: args.folders ? String(args.folders).split(',').map((value) => value.trim()).filter(Boolean) : undefined,
+      maxInboxPages: args.maxInboxPages,
+      maxThreads: args.maxThreads,
+      maxMessagePages: args.maxMessagePages,
+      pageSize: args.pageSize,
+      downloadMedia: parseBoolean(args.downloadMedia, true),
+      mediaConcurrency: args.mediaConcurrency,
+      mediaRetries: args.mediaRetries,
+      maxMediaBytes: args.maxMediaBytes,
+    }, {
+      onProgress(event) {
+        if (event.stage === 'inbox_folder') process.stderr.write(`\r${event.folder}: ${event.threads} threads...`);
+      },
+    });
+    process.stderr.write('\n');
+    console.log(JSON.stringify(result, null, 2));
+  } finally {
+    service.close();
+    await instagramSessionManager.close();
+  }
+}
+
+async function inboxStatus(args) {
+  const service = new InstagramInboxService({ inboxDir: args.inboxDir });
+  try {
+    const conversations = service.listConversations({ limit: 200 });
+    const folders = Object.fromEntries(['primary', 'general', 'requests', 'system'].map((folder) => [
+      folder, service.listConversations({ folder, limit: 1 }).conversations.length
+        ? service.database.db.prepare('SELECT COUNT(*) count FROM threads WHERE folder = ?').get(folder).count : 0,
+    ]));
+    console.log(JSON.stringify({
+      database: service.database.databaseFile,
+      integrity: service.integrityCheck(),
+      conversations: conversations.conversations.length,
+      conversations_bounded: conversations.has_more,
+      folders,
+      pending_events: service.listEvents({ limit: 500 }).events.length,
+    }, null, 2));
+  } finally {
+    service.close();
+  }
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const command = args._[0];
@@ -142,6 +194,8 @@ async function main() {
   if (command === 'login') return login(args);
   if (command === 'doctor') return doctor(args);
   if (command === 'scrape') return scrape(args);
+  if (command === 'sync-inbox') return syncInbox(args);
+  if (command === 'inbox-status') return inboxStatus(args);
   if (command === 'download-media') return downloadMedia(args);
   throw new Error(`Unknown command: ${command}`);
 }

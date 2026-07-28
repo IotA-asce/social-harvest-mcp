@@ -113,7 +113,11 @@ export class InstagramSessionManager {
       session.leases.clear();
       await this.#closeSession(session);
     })).then(() => undefined);
-    return this.closing;
+    try {
+      return await this.closing;
+    } finally {
+      this.closing = null;
+    }
   }
 }
 
