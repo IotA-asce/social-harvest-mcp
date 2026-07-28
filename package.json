@@ -14,7 +14,7 @@
     "doctor": "node src/cli.js doctor",
     "mcp": "node src/mcp-server.js",
     "test": "node --test",
-    "check": "node --check src/cli.js && node --check src/mcp-server.js && node --check src/instagram/scrape.js"
+    "check": "node --check src/cli.js && node --check src/mcp-server.js && node --check src/core/media-downloader.js && node --check src/core/direct-store.js && node --check src/instagram/scrape.js && node --check src/instagram/media.js && node --check src/instagram/direct-adapters.js && node --check src/instagram/direct.js"
   },
   "engines": {
     "node": ">=20"

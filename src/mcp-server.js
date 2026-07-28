@@ -190,7 +190,7 @@ export function createSocialHarvestServer({
         username: z.string().trim().regex(/^[a-zA-Z0-9._]{1,30}$/),
         text: z.string().max(1000).optional(),
         attachments: z.array(z.string().min(1)).max(10).default([]).describe(
-          'Local JPEG, PNG, MP4, MOV, WebM, or audio file paths. Local GIF files are not accepted by the current Instagram composer; use gifQuery.',
+          'Local JPEG, PNG, MP4, MOV, or audio file paths. Local GIF files are not accepted by the current Instagram composer; use gifQuery.',
         ),
         gifQuery: z.string().max(100).optional().describe(
           'Search Instagram’s GIF/sticker picker; choosing the indexed result sends it immediately.',

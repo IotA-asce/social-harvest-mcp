@@ -183,7 +183,7 @@ export function createInstagramDirectRequest(page) {
 }
 
 const COMPOSER_ATTACHMENT_EXTENSIONS = new Set([
-  '.jpeg', '.jpg', '.m4a', '.mov', '.mp3', '.mp4', '.ogg', '.png', '.wav', '.webm',
+  '.aac', '.flac', '.jpeg', '.jpg', '.m4a', '.mov', '.mp3', '.mp4', '.ogg', '.png', '.wav',
 ]);
 
 export function validateDirectSendOptions(input = {}) {

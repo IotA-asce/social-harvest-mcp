@@ -46,7 +46,7 @@ export function findDirectThread(payload, username) {
   const expected = String(username || '').replace(/^@/, '').trim().toLowerCase();
   if (!expected) return null;
   const threads = payload?.inbox?.threads || payload?.threads || [];
-  return threads.find((thread) => threadUsers(thread).some(
+  return threads.find((thread) => thread?.is_group !== true && threadUsers(thread).some(
     (user) => String(user?.username || '').toLowerCase() === expected,
   )) || null;
 }

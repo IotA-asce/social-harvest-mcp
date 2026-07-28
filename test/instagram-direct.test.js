@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 import {
+  captureInstagramMessages,
   DirectError,
   fetchDirectConversation,
   normalizeDirectOptions,
@@ -112,3 +116,58 @@ test('fetchDirectConversation reports missing exact threads with a structured er
   );
 });
 
+test('captureInstagramMessages saves the full bounded snapshot but returns only the preview', async () => {
+  const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'social-harvest-direct-store-'));
+  const page = {
+    goto: async () => {},
+    waitForTimeout: async () => {},
+    url: () => 'https://www.instagram.com/direct/inbox/',
+  };
+  const context = {
+    pages: () => [page],
+    close: async () => {},
+  };
+  const request = async (pathname) => {
+    if (pathname.endsWith('/inbox/')) {
+      return {
+        viewer: { pk: '100', username: 'fixture.viewer' },
+        inbox: {
+          threads: [{
+            thread_id: 'thread-1',
+            viewer_id: '100',
+            users: [{ pk: '200', username: 'fixture.friend' }],
+          }],
+          has_older: false,
+        },
+        status: 'ok',
+      };
+    }
+    return {
+      thread: {
+        thread_id: 'thread-1',
+        viewer_id: '100',
+        users: [{ pk: '200', username: 'fixture.friend' }],
+        items: [item('m2', 1700000002000000), item('m1', 1700000001000000)],
+        has_older: false,
+      },
+      status: 'ok',
+    };
+  };
+
+  const result = await captureInstagramMessages({
+    username: 'fixture.friend',
+    outputDir,
+    limit: 10,
+    previewLimit: 1,
+    downloadMedia: false,
+  }, {}, {
+    openContext: async () => context,
+    request,
+  });
+
+  assert.equal(result.messages_saved, 2);
+  assert.equal(result.messages_returned, 1);
+  assert.equal(result.messages[0].message_id, 'm2');
+  assert.equal(fs.readFileSync(result.files.find((file) => file.name === 'messages.ndjson').path, 'utf8').trim().split('\n').length, 2);
+  assert.equal(result.manifest.media.completeness, 'not_requested');
+});

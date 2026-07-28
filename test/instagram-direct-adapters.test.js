@@ -17,6 +17,11 @@ test('findDirectThread matches an exact username case-insensitively', () => {
   assert.equal(findDirectThread(fixture, 'Fixture.Friend').thread_id, 'thread-1');
   assert.equal(findDirectThread(fixture, 'fixture.friend.extra').thread_id, 'thread-2');
   assert.equal(findDirectThread(fixture, 'fixture'), null);
+  assert.equal(findDirectThread({ inbox: { threads: [{
+    thread_id: 'group-thread',
+    is_group: true,
+    users: [{ username: 'fixture.friend' }, { username: 'another.friend' }],
+  }] } }, 'fixture.friend'), null);
 });
 
 test('normalizeDirectHistory returns the newest bounded messages in chronological order', () => {
@@ -53,4 +58,3 @@ test('normalizeDirectMessage extracts downloadable image, video, GIF, and audio 
   assert.equal(byId.get('m1').text, 'Hello from a synthetic fixture');
   assert.equal(byId.get('m1').sent_at, '2023-11-14T22:13:21.000Z');
 });
-
