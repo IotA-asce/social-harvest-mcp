@@ -53,6 +53,16 @@ export async function scrapeInstagram(input, hooks = {}) {
       onProgress: hooks.onProgress,
     });
 
+    const reportedPosts = String(profile.description || '').match(
+      /([0-9][0-9,.]*[KMB]?)\s+posts/i,
+    );
+    if (!discovery.items.length && reportedPosts && !/^0(?:\.0+)?$/i.test(reportedPosts[1])) {
+      throw new Error(
+        'Instagram reports existing media, but no posts or reels could be discovered. '
+        + 'The current Instagram adapter is incompatible with this profile response.',
+      );
+    }
+
     store.checkpoint({
       stage: 'content',
       discovered: discovery.items.map((item) => item.url),
@@ -115,14 +125,19 @@ export async function scrapeInstagram(input, hooks = {}) {
 
     const manifest = store.complete({
       completeness: {
-        posts: discovery.capped ? 'limited_by_configuration' : 'best_effort_complete',
-        reels: discovery.capped ? 'limited_by_configuration' : 'best_effort_complete',
+        posts: discovery.capped
+          ? 'limited_by_configuration'
+          : (discovery.exhausted ? 'best_effort_complete' : 'best_effort_partial'),
+        reels: discovery.capped
+          ? 'limited_by_configuration'
+          : (discovery.exhausted ? 'best_effort_complete' : 'best_effort_partial'),
         stories: options.includeStories ? 'best_effort_partial' : 'not_requested',
         comments: options.includeComments ? 'best_effort_partial' : 'not_requested',
       },
-      notes: discovery.capped
-        ? [`Discovery stopped at maxItems=${options.maxItems}.`]
-        : [],
+      notes: [
+        ...(discovery.notes || []),
+        ...(discovery.capped ? [`Discovery stopped at maxItems=${options.maxItems}.`] : []),
+      ],
     });
 
     hooks.onProgress?.({ stage: 'complete', manifest });
