@@ -1,0 +1,120 @@
+{
+  "viewer": {
+    "pk": "100",
+    "username": "fixture.viewer",
+    "full_name": "Fixture Viewer"
+  },
+  "inbox": {
+    "threads": [
+      {
+        "thread_id": "thread-1",
+        "thread_title": "Fixture Friend",
+        "viewer_id": "100",
+        "is_group": false,
+        "has_older": true,
+        "oldest_cursor": "older-cursor",
+        "last_activity_at": 1700000006000000,
+        "users": [
+          {
+            "pk": "200",
+            "username": "fixture.friend",
+            "full_name": "Fixture Friend",
+            "profile_pic_url": "https://cdn.test/profile.jpg"
+          }
+        ],
+        "items": [
+          {
+            "item_id": "m6",
+            "message_id": "message-6",
+            "user_id": "200",
+            "timestamp": 1700000006000000,
+            "item_type": "action_log",
+            "action_log": { "description": "Fixture action" }
+          },
+          {
+            "item_id": "m5",
+            "message_id": "message-5",
+            "user_id": "100",
+            "timestamp": 1700000005000000,
+            "item_type": "voice_media",
+            "is_sent_by_viewer": true,
+            "voice_media": {
+              "media": { "audio": { "audio_src": "https://cdn.test/voice.m4a" } }
+            }
+          },
+          {
+            "item_id": "m4",
+            "message_id": "message-4",
+            "user_id": "200",
+            "timestamp": 1700000004000000,
+            "item_type": "animated_media",
+            "animated_media": {
+              "images": {
+                "fixed_height": { "url": "https://cdn.test/animated.gif", "width": 200, "height": 200 }
+              }
+            }
+          },
+          {
+            "item_id": "m3",
+            "message_id": "message-3",
+            "user_id": "200",
+            "timestamp": 1700000003000000,
+            "item_type": "clip",
+            "clip": {
+              "clip": {
+                "code": "CLIP1",
+                "video_versions": [
+                  { "url": "https://cdn.test/clip.mp4", "width": 720, "height": 1280 }
+                ],
+                "image_versions2": {
+                  "candidates": [
+                    { "url": "https://cdn.test/clip.jpg", "width": 720, "height": 1280 }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "item_id": "m2",
+            "message_id": "message-2",
+            "user_id": "100",
+            "timestamp": 1700000002000000,
+            "item_type": "media",
+            "is_sent_by_viewer": true,
+            "media": {
+              "media_type": 1,
+              "image_versions2": {
+                "candidates": [
+                  { "url": "https://cdn.test/photo.jpg", "width": 1080, "height": 1080 }
+                ]
+              }
+            },
+            "reactions": {
+              "emojis": [
+                { "emoji": "❤️", "sender_id": "200", "timestamp": 1700000002500000 }
+              ]
+            },
+            "replied_to_message_id": "m1"
+          },
+          {
+            "item_id": "m1",
+            "message_id": "message-1",
+            "user_id": "200",
+            "timestamp": 1700000001000000,
+            "item_type": "text",
+            "text": "Hello from a synthetic fixture"
+          }
+        ]
+      },
+      {
+        "thread_id": "thread-2",
+        "viewer_id": "100",
+        "users": [
+          { "pk": "201", "username": "fixture.friend.extra", "full_name": "Similar Name" }
+        ],
+        "items": []
+      }
+    ]
+  },
+  "status": "ok"
+}
