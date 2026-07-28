@@ -1,0 +1,23 @@
+[
+  {
+    "bootstrap": {
+      "route": { "shortcode": "REEL456" },
+      "payload": {
+        "code": "REEL456",
+        "pk": "1002",
+        "media_type": 2,
+        "product_type": "clips",
+        "caption": { "text": "Embedded reel caption" },
+        "image_versions2": {
+          "candidates": [
+            { "url": "https://cdn.example/reel-cover.jpg", "width": 1080, "height": 1920 }
+          ]
+        },
+        "video_versions": [
+          { "url": "https://cdn.example/reel-high.mp4", "width": 1080, "height": 1920 }
+        ],
+        "user": { "pk": "42", "username": "example.account" }
+      }
+    }
+  }
+]

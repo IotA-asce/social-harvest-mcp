@@ -1,0 +1,140 @@
+{
+  "data": {
+    "xdt_api__v1__feed__user_timeline_graphql_connection": {
+      "edges": [
+        {
+          "node": {
+            "code": "IMG123",
+            "pk": "1001",
+            "id": "1001_42",
+            "taken_at": 1700000000,
+            "product_type": "feed",
+            "media_type": 1,
+            "original_width": 1080,
+            "original_height": 1350,
+            "caption": {
+              "text": "Image caption #Space. #NASA @crew_member",
+              "created_at": 1700000001
+            },
+            "image_versions2": {
+              "candidates": [
+                { "url": "https://cdn.example/image-small.jpg", "width": 320, "height": 400 },
+                { "url": "https://cdn.example/image-large.jpg", "width": 1080, "height": 1350 }
+              ]
+            },
+            "accessibility_caption": "A synthetic spacecraft image",
+            "comment_count": 12,
+            "like_count": 345,
+            "media_repost_count": 7,
+            "location": { "pk": "loc-1", "name": "Test Launch Site", "lat": 1.25, "lng": 2.5 },
+            "user": {
+              "pk": "42",
+              "username": "example.account",
+              "full_name": "Example Account",
+              "is_private": false,
+              "is_verified": true,
+              "profile_pic_url": "https://cdn.example/profile.jpg"
+            }
+          }
+        },
+        {
+          "node": {
+            "code": "REEL456",
+            "pk": "1002",
+            "id": "1002_42",
+            "taken_at": 1700000100,
+            "product_type": "clips",
+            "media_type": 2,
+            "original_width": 1080,
+            "original_height": 1920,
+            "caption": { "text": "Reel caption #Launch @mission_control" },
+            "image_versions2": {
+              "candidates": [
+                { "url": "https://cdn.example/reel-cover.jpg", "width": 1080, "height": 1920 }
+              ]
+            },
+            "video_versions": [
+              { "url": "https://cdn.example/reel-low.mp4", "width": 360, "height": 640, "type": 101 },
+              { "url": "https://cdn.example/reel-high.mp4", "width": 1080, "height": 1920, "type": 103 }
+            ],
+            "video_duration": 12.5,
+            "has_audio": true,
+            "comment_count": 20,
+            "like_count": 500,
+            "view_count": 1500,
+            "play_count": 2000,
+            "user": {
+              "pk": "42",
+              "username": "example.account",
+              "full_name": "Example Account",
+              "is_private": false,
+              "is_verified": true
+            }
+          }
+        },
+        {
+          "node": {
+            "code": "CAR789",
+            "pk": "1003",
+            "id": "1003_42",
+            "taken_at": 1700000200,
+            "product_type": "carousel_container",
+            "media_type": 8,
+            "caption": { "text": "Carousel caption" },
+            "carousel_media": [
+              {
+                "pk": "1003-1",
+                "media_type": 1,
+                "original_width": 1080,
+                "original_height": 1080,
+                "accessibility_caption": "Synthetic first slide",
+                "image_versions2": {
+                  "candidates": [
+                    { "url": "https://cdn.example/carousel-1.jpg", "width": 1080, "height": 1080 }
+                  ]
+                }
+              },
+              {
+                "pk": "1003-2",
+                "media_type": 2,
+                "original_width": 1080,
+                "original_height": 1920,
+                "image_versions2": {
+                  "candidates": [
+                    { "url": "https://cdn.example/carousel-2-cover.jpg", "width": 1080, "height": 1920 }
+                  ]
+                },
+                "video_versions": [
+                  { "url": "https://cdn.example/carousel-2.mp4", "width": 1080, "height": 1920 }
+                ],
+                "video_duration": 4.25,
+                "has_audio": false
+              }
+            ],
+            "comment_count": 3,
+            "like_count": 45,
+            "coauthor_producers": [
+              { "pk": "77", "username": "collaborator", "full_name": "Collaborator" }
+            ],
+            "user": {
+              "pk": "42",
+              "username": "example.account",
+              "full_name": "Example Account",
+              "is_private": false,
+              "is_verified": true
+            }
+          }
+        },
+        {
+          "node": { "code": "IMG123", "pk": "1001", "media_type": 1 }
+        }
+      ],
+      "page_info": {
+        "end_cursor": "cursor-1",
+        "has_next_page": true,
+        "has_previous_page": false,
+        "start_cursor": null
+      }
+    }
+  }
+}
