@@ -402,24 +402,6 @@ async function submitComposerParts(page, options, hooks = {}, parts = []) {
   return parts;
 }
 
-async function prepareRenderedReply(page, messageId) {
-  const message = page.locator(`[data-message-id="${messageId}"], [data-item-id="${messageId}"]`);
-  const matches = await message.count();
-  if (matches !== 1) {
-    throw new DirectError(
-      matches === 0 ? 'direct_reply_target_not_found' : 'direct_reply_target_ambiguous',
-      `Expected one rendered message for reply target ${messageId}, found ${matches}.`,
-    );
-  }
-  await message.hover();
-  const reply = page.getByRole('button', { name: /^reply$/i });
-  const replyMatches = await reply.count();
-  if (replyMatches !== 1) {
-    throw new DirectError('direct_composer_changed', `Expected one Reply control, found ${replyMatches}.`);
-  }
-  await reply.click();
-}
-
 export async function sendInstagramMessage(input, hooks = {}, dependencies = {}) {
   const options = validateDirectSendOptions(input);
   let lease;
@@ -462,7 +444,8 @@ export async function sendInstagramMessage(input, hooks = {}, dependencies = {})
 
     if (options.replyToMessageId) {
       if (dependencies.prepareReply) await dependencies.prepareReply({ page, messageId: options.replyToMessageId });
-      else await prepareRenderedReply(page, options.replyToMessageId);
+      else throw new DirectError('direct_reply_mapping_required',
+        'Replies require synchronized inbox mapping. Use the MCP send tool after synchronizing this conversation.');
     }
     await submitComposerParts(page, options, hooks, parts);
     return {
