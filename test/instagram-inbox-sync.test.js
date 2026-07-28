@@ -18,9 +18,11 @@ const fixture = JSON.parse(fs.readFileSync(
 function requestHarness() {
   const calls = [];
   const extraMessages = new Map();
+  let primaryReceipt = 1785232800000000;
   return {
     calls,
     add(folder, message) { extraMessages.set(folder, message); },
+    advanceReceipt(value) { primaryReceipt = value; },
     async request(requestPath, params) {
       calls.push({ path: requestPath, params });
       if (/\/threads\//.test(requestPath)) {
@@ -28,6 +30,7 @@ function requestHarness() {
         const folder = Object.entries(fixture.folders).find(([, thread]) => thread.thread_id === threadId)?.[0];
         const thread = structuredClone(fixture.folders[folder]);
         if (extraMessages.has(folder)) thread.items.unshift(extraMessages.get(folder));
+        if (folder === 'primary') thread.last_seen_at = { 'user-1': { timestamp: primaryReceipt } };
         return { status: 'ok', thread };
       }
       const folder = requestPath.includes('pending_inbox') ? 'requests' : params.folder;
@@ -71,11 +74,12 @@ test('syncs every visible folder, silently seeds once, persists cursors, then em
 
   harness.add('primary', { item_id: 'primary-2', user_id: 'user-1', timestamp: 1785233100000000,
     item_type: 'text', text: 'A later hello' });
+  harness.advanceReceipt(1785233100000000);
   const second = await syncInstagramInbox({ inboxDir: rootDir, downloadMedia: false }, {}, {
     database, request: harness.request,
   });
-  assert.equal(second.pending_events, 1);
-  assert.deepEqual(database.listEvents({}).map((event) => event.event_type), ['message_new']);
+  assert.equal(second.pending_events, 2);
+  assert.deepEqual(database.listEvents({}).map((event) => event.event_type).sort(), ['message_new', 'seen_state_changed']);
 });
 
 test('stores inbox media by content hash with owner-only permissions', async (t) => {

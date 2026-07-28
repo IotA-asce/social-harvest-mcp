@@ -363,7 +363,10 @@ export class InboxDatabase {
     return { thread: this.#threadRow(thread),
       participants: this.db.prepare('SELECT * FROM participants WHERE thread_id = ? ORDER BY is_viewer DESC, username')
         .all(String(threadId)).map((row) => this.#participantRow(row)),
-      messages, has_older: rows.length > bounded };
+      messages,
+      receipts: this.db.prepare('SELECT participant_id, watermark_timestamp, updated_at FROM receipts WHERE thread_id = ?')
+        .all(String(threadId)),
+      has_older: rows.length > bounded };
   }
 
   searchMessages({ query, threadId, folder, sender, before, after, limit = 50, offset = 0 } = {}) {

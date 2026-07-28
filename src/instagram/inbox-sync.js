@@ -129,6 +129,16 @@ async function detectChangeEvents(database, before, history, emitEvents) {
         occurredAt: message.deleted_at });
     }
   }
+  const oldReceipts = new Map((before.receipts || []).map((value) => [value.participant_id, value.watermark_timestamp]));
+  for (const receipt of history.receipts || []) {
+    const previous = oldReceipts.get(receipt.participant_id) || null;
+    if (previous !== null && previous !== receipt.watermark_timestamp) {
+      database.enqueueEvent({ eventType: 'seen_state_changed', threadId: history.thread.thread_id,
+        dedupeKey: `seen_state_changed:${history.thread.thread_id}:${receipt.participant_id}:${receipt.watermark_timestamp}`,
+        payload: { thread_id: history.thread.thread_id, participant_id: receipt.participant_id,
+          previous, current: receipt.watermark_timestamp }, occurredAt: nowIso() });
+    }
+  }
 }
 
 export async function syncInstagramInbox(input = {}, hooks = {}, dependencies = {}) {
