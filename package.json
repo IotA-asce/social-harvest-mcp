@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.17.0",
+    "better-sqlite3": "12.6.2",
     "playwright": "^1.54.0",
     "zod": "^3.25.0"
   }
