@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { DirectStore } from '../core/direct-store.js';
+import { InboxDatabase } from '../core/inbox-database.js';
 import { MediaDownloader } from '../core/media-downloader.js';
 import { asError, clampInt, nowIso } from '../core/utils.js';
 import { findDirectThread, normalizeDirectHistory } from './direct-adapters.js';
@@ -40,6 +41,7 @@ export function normalizeDirectOptions(input = {}) {
   return {
     username,
     outputDir: path.resolve(input.outputDir || './dm-exports'),
+    inboxDir: path.resolve(input.inboxDir || './inbox-data'),
     profileDir: path.resolve(input.profileDir || './.playwright-profile/instagram'),
     headless: input.headless !== false,
     limit: clampInt(input.limit, 1, 1000, 100),
@@ -197,11 +199,26 @@ const COMPOSER_ATTACHMENT_EXTENSIONS = new Set([
 ]);
 
 export function validateDirectSendOptions(input = {}) {
+  const rawUsername = String(input.username || '').replace(/^@/, '').trim();
+  const threadId = String(input.threadId || input.thread_id || '').trim();
+  if (Boolean(rawUsername) === Boolean(threadId)) {
+    throw new DirectError('direct_target_invalid', 'Provide exactly one of username or threadId.');
+  }
+  if (threadId && !/^[a-zA-Z0-9._:-]{1,200}$/.test(threadId)) {
+    throw new DirectError('direct_thread_invalid', 'threadId contains unsupported characters.');
+  }
   const base = normalizeDirectOptions({
     ...input,
+    username: rawUsername || 'thread.target',
     limit: 1,
     downloadMedia: false,
   });
+  base.username = rawUsername || null;
+  base.threadId = threadId || null;
+  const replyToMessageId = String(input.replyToMessageId || input.reply_to_message_id || '').trim() || null;
+  if (replyToMessageId && !/^[a-zA-Z0-9._:-]{1,200}$/.test(replyToMessageId)) {
+    throw new DirectError('direct_reply_target_invalid', 'replyToMessageId contains unsupported characters.');
+  }
   const text = typeof input.text === 'string' ? input.text.trim() : '';
   const gifQuery = typeof input.gifQuery === 'string' ? input.gifQuery.trim() : '';
   if (text.length > 1000) {
@@ -263,6 +280,7 @@ export function validateDirectSendOptions(input = {}) {
     gifQuery,
     gifIndex,
     maxAttachmentBytes,
+    replyToMessageId,
   };
 }
 
@@ -384,6 +402,24 @@ async function submitComposerParts(page, options, hooks = {}, parts = []) {
   return parts;
 }
 
+async function prepareRenderedReply(page, messageId) {
+  const message = page.locator(`[data-message-id="${messageId}"], [data-item-id="${messageId}"]`);
+  const matches = await message.count();
+  if (matches !== 1) {
+    throw new DirectError(
+      matches === 0 ? 'direct_reply_target_not_found' : 'direct_reply_target_ambiguous',
+      `Expected one rendered message for reply target ${messageId}, found ${matches}.`,
+    );
+  }
+  await message.hover();
+  const reply = page.getByRole('button', { name: /^reply$/i });
+  const replyMatches = await reply.count();
+  if (replyMatches !== 1) {
+    throw new DirectError('direct_composer_changed', `Expected one Reply control, found ${replyMatches}.`);
+  }
+  await reply.click();
+}
+
 export async function sendInstagramMessage(input, hooks = {}, dependencies = {}) {
   const options = validateDirectSendOptions(input);
   let lease;
@@ -391,10 +427,10 @@ export async function sendInstagramMessage(input, hooks = {}, dependencies = {})
   try {
     lease = await acquireDirectPage(options, dependencies, 'direct-send');
     const { page } = lease;
-    let thread;
-    if (dependencies.findThread) {
+    let thread = options.threadId ? { thread_id: options.threadId } : null;
+    if (!thread && dependencies.findThread) {
       thread = await dependencies.findThread({ username: options.username, page });
-    } else {
+    } else if (!thread) {
       await page.goto('https://www.instagram.com/direct/inbox/', {
         waitUntil: 'domcontentloaded',
         timeout: 60_000,
@@ -424,11 +460,16 @@ export async function sendInstagramMessage(input, hooks = {}, dependencies = {})
       destination = await openNewDirectThread(page, options.username);
     }
 
+    if (options.replyToMessageId) {
+      if (dependencies.prepareReply) await dependencies.prepareReply({ page, messageId: options.replyToMessageId });
+      else await prepareRenderedReply(page, options.replyToMessageId);
+    }
     await submitComposerParts(page, options, hooks, parts);
     return {
       platform: 'instagram',
       recipient: options.username,
       thread_id: destination.thread_id,
+      reply_to_message_id: options.replyToMessageId,
       conversation_created: destination.created,
       submitted_at: nowIso(),
       parts,
@@ -456,6 +497,8 @@ export async function captureInstagramMessages(input, hooks = {}, dependencies =
     options,
   });
   let lease;
+  let inboxDatabase;
+  let ownsInboxDatabase = false;
   try {
     lease = await acquireDirectPage(options, dependencies, 'direct-capture');
     const { page } = lease;
@@ -497,6 +540,15 @@ export async function captureInstagramMessages(input, hooks = {}, dependencies =
       }
     }
 
+    inboxDatabase = dependencies.database || new InboxDatabase({ rootDir: options.inboxDir });
+    ownsInboxDatabase = !dependencies.database;
+    const accountId = history.thread.viewer_id
+      || history.thread.participants.find((participant) => participant.is_viewer)?.platform_id
+      || 'instagram-viewer';
+    const viewer = history.thread.participants.find((participant) => participant.is_viewer) || {};
+    inboxDatabase.upsertAccount({ account_id: accountId, ...viewer });
+    const inboxUpsert = inboxDatabase.upsertConversation(history, { accountId, folder: 'primary', emitEvents: false });
+
     store.writeHistory(history);
     const manifest = store.complete({
       media: downloader?.stats || null,
@@ -515,6 +567,7 @@ export async function captureInstagramMessages(input, hooks = {}, dependencies =
       scanned_thread_pages: history.scanned_thread_pages,
       scanned_message_pages: history.scanned_message_pages,
       files: store.listFiles(),
+      inbox_upsert: inboxUpsert,
     };
   } catch (error) {
     const normalized = asError(error);
@@ -529,5 +582,6 @@ export async function captureInstagramMessages(input, hooks = {}, dependencies =
     });
   } finally {
     await lease?.release().catch(() => {});
+    if (ownsInboxDatabase) inboxDatabase?.close();
   }
 }

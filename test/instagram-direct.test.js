@@ -118,6 +118,7 @@ test('fetchDirectConversation reports missing exact threads with a structured er
 
 test('captureInstagramMessages saves the full bounded snapshot but returns only the preview', async () => {
   const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'social-harvest-direct-store-'));
+  const inboxDir = fs.mkdtempSync(path.join(os.tmpdir(), 'social-harvest-direct-inbox-'));
   const page = {
     goto: async () => {},
     waitForTimeout: async () => {},
@@ -157,6 +158,7 @@ test('captureInstagramMessages saves the full bounded snapshot but returns only 
   const result = await captureInstagramMessages({
     username: 'fixture.friend',
     outputDir,
+    inboxDir,
     limit: 10,
     previewLimit: 1,
     downloadMedia: false,
@@ -170,4 +172,6 @@ test('captureInstagramMessages saves the full bounded snapshot but returns only 
   assert.equal(result.messages[0].message_id, 'm2');
   assert.equal(fs.readFileSync(result.files.find((file) => file.name === 'messages.ndjson').path, 'utf8').trim().split('\n').length, 2);
   assert.equal(result.manifest.media.completeness, 'not_requested');
+  assert.equal(result.inbox_upsert.inserted_messages, 2);
+  fs.rmSync(inboxDir, { recursive: true, force: true });
 });

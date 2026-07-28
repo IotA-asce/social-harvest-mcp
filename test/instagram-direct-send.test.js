@@ -29,6 +29,9 @@ test('validateDirectSendOptions validates every part before browser interaction'
   assert.equal(options.text, 'hello');
   assert.deepEqual(options.attachments, [path.resolve(image)]);
   assert.equal(options.gifIndex, 2);
+  assert.equal(validateDirectSendOptions({ threadId: 'group-1', text: 'hello' }).threadId, 'group-1');
+  assert.throws(() => validateDirectSendOptions({ username: 'fixture.friend', threadId: 'group-1', text: 'hello' }),
+    /exactly one/i);
 
   assert.throws(
     () => validateDirectSendOptions({ username: 'fixture.friend' }),
@@ -113,4 +116,3 @@ test('sendInstagramMessage submits text, a validated attachment batch, and a GIF
   ]);
   assert.match(calls.find(([name]) => name === 'goto')[1], /\/direct\/t\/thread-1\/$/);
 });
-
