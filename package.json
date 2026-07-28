@@ -1,0 +1,26 @@
+{
+  "name": "social-harvest-mcp",
+  "version": "0.1.0",
+  "description": "Agent-native, authorized Instagram exporter for Claude Code, Codex, OpenCode and other MCP clients.",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "social-harvest": "./src/cli.js"
+  },
+  "scripts": {
+    "login": "node src/cli.js login",
+    "scrape": "node src/cli.js scrape",
+    "doctor": "node src/cli.js doctor",
+    "mcp": "node src/mcp-server.js",
+    "test": "node --test",
+    "check": "node --check src/cli.js && node --check src/mcp-server.js && node --check src/instagram/scrape.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.17.0",
+    "playwright": "^1.54.0",
+    "zod": "^3.25.0"
+  }
+}

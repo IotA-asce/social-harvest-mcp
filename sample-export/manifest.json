@@ -1,0 +1,16 @@
+{
+  "schema_version": "1.0.0",
+  "exporter": { "name": "social-harvest-mcp", "version": "0.1.0" },
+  "platform": "instagram",
+  "target": "example",
+  "started_at": "2026-07-27T15:00:00.000Z",
+  "completed_at": "2026-07-27T15:01:00.000Z",
+  "status": "completed",
+  "counts": { "posts": 1, "reels": 1, "stories": 0, "comments": 1, "errors": 0 },
+  "completeness": {
+    "posts": "best_effort_complete",
+    "reels": "best_effort_complete",
+    "stories": "not_requested",
+    "comments": "best_effort_partial"
+  }
+}

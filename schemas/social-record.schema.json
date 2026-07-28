@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://social-harvest.local/schemas/social-record.schema.json",
+  "title": "Social Harvest Record",
+  "type": "object",
+  "required": ["schema_version", "platform", "record_type", "collected_at"],
+  "properties": {
+    "schema_version": { "type": "string" },
+    "platform": { "type": "string" },
+    "record_type": {
+      "enum": ["profile", "post", "reel", "story", "comment"]
+    },
+    "platform_id": { "type": ["string", "null"] },
+    "canonical_url": { "type": ["string", "null"], "format": "uri" },
+    "collected_at": { "type": "string", "format": "date-time" },
+    "content": {
+      "type": ["object", "null"],
+      "properties": {
+        "caption": { "type": ["string", "null"] },
+        "text": { "type": ["string", "null"] },
+        "hashtags": { "type": "array", "items": { "type": "string" } },
+        "mentions": { "type": "array", "items": { "type": "string" } },
+        "created_at": { "type": ["string", "null"] }
+      },
+      "additionalProperties": true
+    },
+    "media": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["type"],
+        "properties": {
+          "type": { "enum": ["image", "video", "audio", "unknown"] },
+          "source_url": { "type": ["string", "null"] },
+          "thumbnail_url": { "type": ["string", "null"] }
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "additionalProperties": true
+}

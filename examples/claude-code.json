@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "social-harvest": {
+      "command": "node",
+      "args": ["/ABSOLUTE/PATH/social-harvest-mcp/src/mcp-server.js"]
+    }
+  }
+}
