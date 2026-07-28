@@ -37,6 +37,19 @@ test('starts manually, holds a session, polls without overlap, and stops cleanly
   assert.equal(releases(), 1);
 });
 
+test('stopping during a poll prevents that poll from scheduling another timer', async () => {
+  let releasePoll;
+  const poll = new Promise((resolve) => { releasePoll = resolve; });
+  const { monitor, timers } = harness(async () => poll);
+  const starting = monitor.start();
+  await new Promise((resolve) => setImmediate(resolve));
+  const stopping = monitor.stop();
+  releasePoll();
+  await Promise.all([starting, stopping]);
+  assert.equal(monitor.status().status, 'stopped');
+  assert.equal(timers.length, 0);
+});
+
 test('uses exponential backoff capped at 15 minutes', async () => {
   const { monitor, timers } = harness(async () => { throw new Error('temporary'); });
   await monitor.start({ intervalMs: 60_000, maxBackoffMs: 900_000 });

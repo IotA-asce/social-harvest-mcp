@@ -59,13 +59,13 @@ export class InstagramInboxMonitor {
   }
 
   async stop() {
+    this.state = 'stopped';
     if (this.timer) this.clearTimer(this.timer);
     this.timer = null;
     this.nextPollAt = null;
     if (this.pollPromise) await this.pollPromise.catch(() => {});
     await this.holdLease?.release().catch(() => {});
     this.holdLease = null;
-    this.state = 'stopped';
     this.pauseReason = null;
     return this.status();
   }
