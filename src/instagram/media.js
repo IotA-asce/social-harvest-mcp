@@ -69,6 +69,22 @@ export async function downloadRecordMedia(record, {
   return record;
 }
 
+export async function downloadDirectMessageMedia(message, { downloader }) {
+  if (!Array.isArray(message?.attachments)) return message;
+  const directory = recordDirectory(message);
+  await Promise.all(message.attachments.map(async (attachment, index) => {
+    if (!attachment?.source_url) return;
+    const number = String(index + 1).padStart(3, '0');
+    attachment.local = {
+      source: localResult(await downloader.download({
+        url: attachment.source_url,
+        relativeBase: `${directory}/${number}-source`,
+      })),
+    };
+  }));
+  return message;
+}
+
 function writeJsonAtomic(file, value) {
   const temporary = `${file}.tmp-${process.pid}`;
   fs.writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`, 'utf8');
@@ -181,4 +197,3 @@ export async function downloadExportMedia({
     media: manifest.media,
   };
 }
-

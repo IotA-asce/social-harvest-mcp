@@ -2,6 +2,7 @@ node_modules/
 .playwright-profile/
 exports/
 /test-exports/
+/dm-exports/
 *.log
 .DS_Store
 /social-harvest-mcp-v0.1.0.tar.gz

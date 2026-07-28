@@ -14,13 +14,14 @@ async function connectedServer(options = {}) {
   return { client, server };
 }
 
-test('MCP server exposes five annotated tools and structured capabilities', async () => {
+test('MCP server exposes direct-message capture with explicit annotations', async () => {
   const { client, server } = await connectedServer();
   try {
     const listing = await client.listTools();
     assert.deepEqual(listing.tools.map((tool) => tool.name), [
       'social_capabilities',
       'instagram_start_export',
+      'instagram_get_messages',
       'social_export_status',
       'social_read_export',
       'social_list_export_files',
@@ -31,6 +32,32 @@ test('MCP server exposes five annotated tools and structured capabilities', asyn
     const result = await client.callTool({ name: 'social_capabilities', arguments: {} });
     assert.equal(result.isError, undefined);
     assert.equal(result.structuredContent.platforms.instagram.status, 'supported');
+    assert.equal(result.structuredContent.platforms.instagram.features.direct_message_history, true);
+
+    const directTool = listing.tools.find((tool) => tool.name === 'instagram_get_messages');
+    assert.equal(directTool.annotations.readOnlyHint, false);
+    assert.equal(directTool.annotations.destructiveHint, false);
+  } finally {
+    await client.close();
+    await server.close();
+  }
+});
+
+test('MCP message capture returns a bounded injected result', async () => {
+  const captureMessages = async (args) => ({
+    manifest: { status: 'completed', target: args.username },
+    messages: [{ message_id: 'fixture-message' }],
+    messages_saved: 1,
+  });
+  const { client, server } = await connectedServer({ captureMessages });
+  try {
+    const result = await client.callTool({
+      name: 'instagram_get_messages',
+      arguments: { username: 'fixture.friend', limit: 10 },
+    });
+    assert.equal(result.isError, undefined);
+    assert.equal(result.structuredContent.manifest.target, 'fixture.friend');
+    assert.equal(result.structuredContent.messages.length, 1);
   } finally {
     await client.close();
     await server.close();
