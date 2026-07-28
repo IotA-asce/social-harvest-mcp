@@ -41,10 +41,6 @@ export async function scrapeInstagram(input, hooks = {}) {
     });
     const page = context.pages()[0] || await context.newPage();
 
-    const profile = await extractProfile(page, options.username);
-    store.writeProfile(profile);
-    hooks.onProgress?.({ stage: 'profile', username: options.username });
-
     const discovery = await discoverContentUrls(page, {
       username: options.username,
       maxItems: options.maxItems,
@@ -53,10 +49,11 @@ export async function scrapeInstagram(input, hooks = {}) {
       onProgress: hooks.onProgress,
     });
 
-    const reportedPosts = String(profile.description || '').match(
-      /([0-9][0-9,.]*[KMB]?)\s+posts/i,
-    );
-    if (!discovery.items.length && reportedPosts && !/^0(?:\.0+)?$/i.test(reportedPosts[1])) {
+    const profile = await extractProfile(page, options.username, { user: discovery.profileUser });
+    store.writeProfile(profile);
+    hooks.onProgress?.({ stage: 'profile', username: options.username });
+
+    if (!discovery.items.length && Number(profile.metrics?.posts) > 0) {
       throw new Error(
         'Instagram reports existing media, but no posts or reels could be discovered. '
         + 'The current Instagram adapter is incompatible with this profile response.',
@@ -84,7 +81,7 @@ export async function scrapeInstagram(input, hooks = {}) {
           includeComments: options.includeComments,
           maxComments: options.maxComments,
         });
-        store.appendRecord(item.type, record);
+        store.appendRecord(record.record_type === 'reel' ? 'reels' : 'posts', record);
         for (const comment of comments) store.appendRecord('comments', comment);
         completed.push(item.url);
       } catch (error) {

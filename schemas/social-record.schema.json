@@ -11,8 +11,17 @@
       "enum": ["profile", "post", "reel", "story", "comment"]
     },
     "platform_id": { "type": ["string", "null"] },
+    "shortcode": { "type": ["string", "null"] },
+    "username": { "type": ["string", "null"] },
+    "full_name": { "type": ["string", "null"] },
+    "biography": { "type": ["string", "null"] },
     "canonical_url": { "type": ["string", "null"], "format": "uri" },
     "collected_at": { "type": "string", "format": "date-time" },
+    "created_at": { "type": ["string", "null"], "format": "date-time" },
+    "author": { "type": ["object", "null"], "additionalProperties": true },
+    "collaborators": { "type": "array", "items": { "type": "object" } },
+    "location": { "type": ["object", "null"], "additionalProperties": true },
+    "metrics": { "type": ["object", "null"], "additionalProperties": true },
     "content": {
       "type": ["object", "null"],
       "properties": {
@@ -32,7 +41,12 @@
         "properties": {
           "type": { "enum": ["image", "video", "audio", "unknown"] },
           "source_url": { "type": ["string", "null"] },
-          "thumbnail_url": { "type": ["string", "null"] }
+          "thumbnail_url": { "type": ["string", "null"] },
+          "width": { "type": ["number", "null"], "minimum": 0 },
+          "height": { "type": ["number", "null"], "minimum": 0 },
+          "duration_seconds": { "type": ["number", "null"], "minimum": 0 },
+          "carousel_index": { "type": "integer", "minimum": 0 },
+          "alt": { "type": ["string", "null"] }
         },
         "additionalProperties": true
       }
