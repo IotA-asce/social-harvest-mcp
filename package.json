@@ -19,12 +19,12 @@
     "check": "node --check src/cli.js && node --check src/mcp-server.js && node --check src/core/media-downloader.js && node --check src/core/direct-store.js && node --check src/core/inbox-database.js && node --check src/instagram/scrape.js && node --check src/instagram/media.js && node --check src/instagram/direct-adapters.js && node --check src/instagram/direct.js && node --check src/instagram/session-manager.js && node --check src/instagram/inbox-sync.js && node --check src/instagram/inbox-service.js && node --check src/instagram/inbox-actions.js && node --check src/instagram/inbox-monitor.js"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.17.0",
-    "better-sqlite3": "12.6.2",
+    "better-sqlite3": "^13.2.0",
     "playwright": "^1.54.0",
-    "zod": "^3.25.0"
+    "zod": "^4.6.7"
   }
 }

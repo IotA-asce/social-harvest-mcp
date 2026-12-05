@@ -60,7 +60,7 @@ Social Harvest launches Chromium with a persistent profile directory. You comple
 
 ### Requirements
 
-- Node.js 20 or newer
+- Node.js 22 or newer (required by the native SQLite dependency)
 - npm
 - An Instagram account permitted to access the requested content
 
